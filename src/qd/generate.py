@@ -156,9 +156,7 @@ NOISE_TEMPLATES = [
 ]
 
 
-def generate(
-    seed: int = 42, days: int = 120, end_date: str = "2026-11-30"
-) -> dict[str, pd.DataFrame]:
+def generate(seed: int = 42, days: int = 120, end_date: str = "2026-11-30") -> dict[str, pd.DataFrame]:
     rng = np.random.default_rng(seed)
     end = pd.Timestamp(end_date)
     start = end - pd.Timedelta(days=days - 1)
@@ -182,9 +180,7 @@ def generate(
         PRODUCTS,
         columns=["product_id", "product_name", "unit_cost_sek", "unit_price_sek"],
     )
-    suppliers = pd.DataFrame(
-        [s[:3] for s in SUPPLIERS], columns=["supplier_id", "supplier_name", "country"]
-    )
+    suppliers = pd.DataFrame([s[:3] for s in SUPPLIERS], columns=["supplier_id", "supplier_name", "country"])
     customers = pd.DataFrame(
         {
             "customer_id": [f"C{i + 1:03d}" for i in range(len(CUSTOMERS))],
@@ -206,18 +202,12 @@ def generate(
             n += 1
             lots.append((f"LOT-{sid}-{n:03d}", sid, "AlSi10Mg casting", t))
             t += pd.Timedelta(days=int(rng.integers(5, 9)))
-    material_lots = pd.DataFrame(
-        lots, columns=["lot_id", "supplier_id", "material", "received_date"]
-    )
+    material_lots = pd.DataFrame(lots, columns=["lot_id", "supplier_id", "material", "received_date"])
     s3 = material_lots[
-        (material_lots.supplier_id == "S3")
-        & (material_lots.received_date >= end - pd.Timedelta(days=ST2_FIRST_LOT))
+        (material_lots.supplier_id == "S3") & (material_lots.received_date >= end - pd.Timedelta(days=ST2_FIRST_LOT))
     ]
     bad_lots = sorted(s3.sort_values("received_date").lot_id.head(3))
-    lots_by_sup = {
-        sid: g.sort_values("received_date")
-        for sid, g in material_lots.groupby("supplier_id")
-    }
+    lots_by_sup = {sid: g.sort_values("received_date") for sid, g in material_lots.groupby("supplier_id")}
 
     # Sensors: hourly; M04 vibration drifts upward from st1_day.
     hours = pd.date_range(start, end + pd.Timedelta(hours=23), freq="h")
@@ -236,9 +226,7 @@ def generate(
                     "ts": hours,
                     "vibration_mm_s": vib.round(3),
                     "spindle_temp_c": temp.round(2),
-                    "coolant_pressure_bar": (
-                        6.0 + rng.normal(0, 0.15, len(hours))
-                    ).round(3),
+                    "coolant_pressure_bar": (6.0 + rng.normal(0, 0.15, len(hours))).round(3),
                     "torque_nm": (45 + rng.normal(0, 2.5, len(hours))).round(2),
                 }
             )
@@ -263,23 +251,14 @@ def generate(
             shift_ts = d + pd.Timedelta(hours=h0)
             for m, line in MACHINE_LINE.items():
                 # Calibration at shift start; L2 night skipped 85% of the time from st3_day.
-                skip = (
-                    line == "L2"
-                    and shift == "night"
-                    and di >= st3_day
-                    and rng.random() < 0.85
-                )
+                skip = line == "L2" and shift == "night" and di >= st3_day and rng.random() < 0.85
                 if not skip:
-                    cal_rows.append(
-                        (m, shift_ts, shift, f"TECH-{line}-{rng.integers(1, 4)}")
-                    )
+                    cal_rows.append((m, shift_ts, shift, f"TECH-{line}-{rng.integers(1, 4)}"))
                     last_cal[m] = shift_ts
                 b += 1
                 batch_id = f"B-{b:06d}"
                 units = int(rng.integers(40, 121))
-                product = str(
-                    rng.choice(products.product_id, p=[0.35, 0.25, 0.25, 0.15])
-                )
+                product = str(rng.choice(products.product_id, p=[0.35, 0.25, 0.25, 0.15]))
                 sup = str(rng.choice(sup_ids, p=sup_p))
                 sl = lots_by_sup[sup]
                 lot = sl.lot_id[sl.received_date <= d].iloc[-1]
@@ -357,9 +336,7 @@ def generate(
                         hours=int(rng.integers(7, 17)),
                     )
                     if created <= end + pd.Timedelta(hours=23):
-                        tickets.append(
-                            (cust, shipment_id, created, escaped_type, product)
-                        )
+                        tickets.append((cust, shipment_id, created, escaped_type, product))
 
     # Noise tickets, unrelated to quality.
     for d in dates:
@@ -385,9 +362,7 @@ def generate(
             opts = COMPLAINT_TEMPLATES[dt]
             subj, body = opts[int(rng.integers(0, len(opts)))]
             subj, body = subj.format(p=pname[prod]), body.format(p=pname[prod])
-        if (
-            shid and rng.random() < 0.15
-        ):  # some customers do not quote the shipment reference
+        if shid and rng.random() < 0.15:  # some customers do not quote the shipment reference
             shid = None
         channel = str(rng.choice(["email", "portal", "phone"], p=[0.6, 0.3, 0.1]))
         trows.append((tid, cust, shid, created, channel, subj, body))
@@ -431,9 +406,7 @@ def generate(
             ],
         ),
         "bronze_sensor_readings": sensor_readings,
-        "bronze_calibrations": pd.DataFrame(
-            cal_rows, columns=["machine_id", "ts", "shift", "technician_id"]
-        ),
+        "bronze_calibrations": pd.DataFrame(cal_rows, columns=["machine_id", "ts", "shift", "technician_id"]),
         "bronze_inspections": pd.DataFrame(
             inspections,
             columns=[
@@ -469,9 +442,7 @@ def generate(
             ],
         ),
         "eval_storyline_truth": storyline_truth,
-        "eval_ticket_truth": pd.DataFrame(
-            truth_tickets, columns=["ticket_id", "true_defect_type"]
-        ),
+        "eval_ticket_truth": pd.DataFrame(truth_tickets, columns=["ticket_id", "true_defect_type"]),
     }
 
 
