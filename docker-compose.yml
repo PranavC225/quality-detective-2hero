@@ -1,0 +1,14 @@
+services:
+  dev:
+    build: .
+    # Host networking so the CLI's OAuth callback on localhost:8020 is reachable from the browser
+    network_mode: host
+    working_dir: /app
+    volumes:
+      - .:/app
+      - ${HOME}/.databrickscfg:/root/.databrickscfg
+      - ${HOME}/.databricks:/root/.databricks
+    environment:
+      - DATABRICKS_CONFIG_PROFILE=hack
+    stdin_open: true
+    tty: true
