@@ -9,6 +9,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 from databricks import sql
+from databricks.sdk import WorkspaceClient
 from databricks.sdk.core import Config
 
 WAREHOUSE = os.getenv("QD_WAREHOUSE_ID", "b1b34299cac61bd9")
@@ -41,9 +42,11 @@ html, body, [class*="css"] {{ font-family: Inter, -apple-system, Segoe UI, sans-
 @st.cache_resource
 def _conn():  # type: ignore[no-untyped-def]
     cfg = Config()
+    # Vanity workspace host does not serve the SQL endpoint; use the warehouse's own host.
+    odbc = WorkspaceClient(config=cfg).warehouses.get(WAREHOUSE).odbc_params
     return sql.connect(
-        server_hostname=cfg.host,
-        http_path=f"/sql/1.0/warehouses/{WAREHOUSE}",
+        server_hostname=odbc.hostname,
+        http_path=odbc.path,
         credentials_provider=lambda: cfg.authenticate,
     )
 
