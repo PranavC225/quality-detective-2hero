@@ -1,0 +1,91 @@
+bundle:
+  name: quality-detective
+
+sync:
+  exclude:
+    - "*.pdf"
+    - "*.webp"
+    - ARCHITECTURE.md
+    - DATASETS.md
+    - REFERENCES.md
+    - uv.lock
+    - tests/**
+
+variables:
+  catalog:
+    default: team_2hero
+  schema:
+    default: quality_detective
+  eval_schema:
+    default: quality_detective_eval
+  experiment:
+    default: /Workspace/Hackathon/Teams/team-2hero/qd_machine_risk
+
+resources:
+  jobs:
+    qd_build:
+      name: qd_build
+      environments:
+        - environment_key: qd
+          spec:
+            # pandas/numpy are serverless core packages; pinning them breaks the kernel.
+            environment_version: "4"
+            dependencies:
+              - scikit-learn>=1.5
+              - shap
+              - mlflow-skinny
+      tasks:
+        - task_key: probe
+          environment_key: qd
+          spark_python_task:
+            python_file: src/qd/jobs/build.py
+            parameters:
+              - --step=probe
+              - --root=${workspace.file_path}
+              - --catalog=${var.catalog}
+              - --schema=${var.schema}
+              - --eval-schema=${var.eval_schema}
+              - --experiment=${var.experiment}
+        - task_key: bronze
+          depends_on: [{ task_key: probe }]
+          environment_key: qd
+          spark_python_task:
+            python_file: src/qd/jobs/build.py
+            parameters:
+              - --step=bronze
+              - --root=${workspace.file_path}
+              - --catalog=${var.catalog}
+              - --schema=${var.schema}
+              - --eval-schema=${var.eval_schema}
+              - --experiment=${var.experiment}
+        - task_key: silver
+          depends_on: [{ task_key: bronze }]
+          environment_key: qd
+          spark_python_task:
+            python_file: src/qd/jobs/build.py
+            parameters:
+              - --step=silver
+              - --root=${workspace.file_path}
+              - --catalog=${var.catalog}
+              - --schema=${var.schema}
+              - --eval-schema=${var.eval_schema}
+              - --experiment=${var.experiment}
+        - task_key: gold
+          depends_on: [{ task_key: silver }]
+          environment_key: qd
+          spark_python_task:
+            python_file: src/qd/jobs/build.py
+            parameters:
+              - --step=gold
+              - --root=${workspace.file_path}
+              - --catalog=${var.catalog}
+              - --schema=${var.schema}
+              - --eval-schema=${var.eval_schema}
+              - --experiment=${var.experiment}
+
+targets:
+  dev:
+    default: true
+    workspace:
+      host: https://diggibyte.databricks.com
+      root_path: /Workspace/Hackathon/Teams/team-2hero/.bundle/${bundle.name}/${bundle.target}

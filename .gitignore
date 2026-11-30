@@ -22,3 +22,6 @@ __pycache__/
 
 # Local generated data
 data/out/
+
+# Lockfile kept local
+uv.lock
