@@ -33,6 +33,8 @@ html, body, [class*="css"] {{ font-family: Inter, -apple-system, Segoe UI, sans-
 .tile.dark .lbl {{ color: #E6E8EE; }}
 .sowhat {{ background: #EEF1FE; border-left: 4px solid {BLUE}; border-radius: 6px; padding: 12px 16px; margin: 8px 0 16px; }}
 .sowhat b {{ color: {BLUE}; font-size: 0.75rem; letter-spacing: 0.08em; margin-right: 10px; }}
+.stButton button[kind="primary"] {{ background: {BLUE}; border-color: {BLUE}; color: #fff; }}
+.stButton button[kind="primary"]:hover {{ background: {NAVY}; border-color: {NAVY}; }}
 .footer {{ color: #6B7280; font-size: 0.75rem; border-top: 1px solid #D9DCE3; margin-top: 32px; padding-top: 8px; }}
 </style>""",
     unsafe_allow_html=True,
@@ -130,32 +132,41 @@ def plant_view(d: dict[str, pd.DataFrame]) -> None:
         unsafe_allow_html=True,
     )
     cols[3].markdown(
-        tile(str(len(high)), f"machines at high risk for {pd.Timestamp(today.risk_date.max()):%d %b}"),
+        tile(
+            str(len(high)),
+            f"machine{'' if len(high) == 1 else 's'} at high risk for {pd.Timestamp(today.risk_date.max()):%d %b}",
+        ),
         unsafe_allow_html=True,
     )
     sowhat(f"Fixing the top issue alone recovers {sek(cards.excess_copq_sek_90d.iloc[0])} per quarter.")
 
+    eyebrow("Recurring issues, ranked by excess cost")
+    show = cards[
+        ["issue_id", "title", "lift", "excess_copq_sek_90d", "projected_copq_sek_next_30d", "linked_ticket_count"]
+    ].copy()
+    for col in ("excess_copq_sek_90d", "projected_copq_sek_next_30d"):
+        show[col] = show[col].map(lambda x: sek(x).removeprefix("SEK "))
+    st.dataframe(
+        show.rename(
+            columns={
+                "issue_id": "Issue",
+                "title": "Finding",
+                "lift": "Lift x",
+                "excess_copq_sek_90d": "Excess COPQ 90d (SEK)",
+                "projected_copq_sek_next_30d": "Next 30d (SEK)",
+                "linked_ticket_count": "Complaints",
+            }
+        ),
+        hide_index=True,
+        use_container_width=True,
+        column_config={
+            "Finding": st.column_config.TextColumn(width="large"),
+            "Lift x": st.column_config.NumberColumn(format="%.1f"),
+        },
+    )
+
     left, right = st.columns([3, 2])
     with left:
-        eyebrow("Recurring issues, ranked by excess cost")
-        show = cards[
-            ["issue_id", "title", "lift", "excess_copq_sek_90d", "projected_copq_sek_next_30d", "linked_ticket_count"]
-        ]
-        st.dataframe(
-            show.rename(
-                columns={
-                    "issue_id": "Issue",
-                    "title": "Finding",
-                    "lift": "Lift x",
-                    "excess_copq_sek_90d": "Excess COPQ 90d (SEK)",
-                    "projected_copq_sek_next_30d": "Next 30d (SEK)",
-                    "linked_ticket_count": "Complaints",
-                }
-            ),
-            hide_index=True,
-            use_container_width=True,
-            column_config={"Lift x": st.column_config.NumberColumn(format="%.1f")},
-        )
         eyebrow("Weekly cost of poor quality")
         st.altair_chart(
             alt.Chart(d["kpi"])
@@ -236,7 +247,10 @@ def rca_view(d: dict[str, pd.DataFrame], user: str) -> None:
         base = (
             alt.Chart(wk)
             .mark_line(point=True, color=BLUE)
-            .encode(x=alt.X("week:T", title=None), y=alt.Y("rate:Q", title=c.defect_type, axis=alt.Axis(format="%")))
+            .encode(
+                x=alt.X("week:T", title=None),
+                y=alt.Y("rate:Q", title=c.defect_type, axis=alt.Axis(format="%"), scale=alt.Scale(zero=False)),
+            )
         )
         rule = (
             alt.Chart(pd.DataFrame({"y": [ev["baseline_rate"]]}))
@@ -249,7 +263,21 @@ def rca_view(d: dict[str, pd.DataFrame], user: str) -> None:
             f"SELECT factor, factor_value, lift, excess_copq_sek, p_value, weeks_present FROM {FQ}.gold_root_cause_lift "
             f"WHERE defect_type = '{c.defect_type}' ORDER BY excess_copq_sek DESC LIMIT 8"
         )
-        st.dataframe(lift, hide_index=True, use_container_width=True)
+        lift["excess_copq_sek"] = lift.excess_copq_sek.map(lambda x: sek(x).removeprefix("SEK "))
+        # p-values from huge-n binomial tests underflow to 0; show a floor instead of "0.0e+0".
+        lift["p_value"] = lift.p_value.map(lambda p: "< 1e-16" if p < 1e-16 else f"{p:.1e}")
+        st.dataframe(
+            lift,
+            hide_index=True,
+            use_container_width=True,
+            column_config={
+                "factor_value": "value",
+                "lift": st.column_config.NumberColumn("lift x", format="%.1f"),
+                "excess_copq_sek": "excess COPQ (SEK)",
+                "p_value": "p-value",
+                "weeks_present": "weeks",
+            },
+        )
     with right:
         eyebrow("Evidence")
         st.markdown(
