@@ -20,6 +20,9 @@ variables:
     default: quality_detective_eval
   experiment:
     default: /Workspace/Hackathon/Teams/team-2hero/qd_machine_risk
+  llm_model:
+    description: ai_query model for the shadow ticket eval; empty skips it
+    default: ""
 
 resources:
   jobs:
@@ -82,6 +85,7 @@ resources:
               - --schema=${var.schema}
               - --eval-schema=${var.eval_schema}
               - --experiment=${var.experiment}
+              - --llm-model=${var.llm_model}
 
 targets:
   dev:

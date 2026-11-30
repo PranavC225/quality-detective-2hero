@@ -6,6 +6,7 @@ import argparse
 import sys
 
 import pandas as pd
+from pyspark.errors import PySparkException
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
@@ -117,6 +118,8 @@ def gold(spark: SparkSession, a: argparse.Namespace) -> None:
         run_ts,
     )
     to_sdf(spark, res).write.mode("append").saveAsTable(f"{ev}.eval_results")
+    if a.llm_model:
+        shadow_llm(spark, a.llm_model, fq, ev, tables["gold_ticket_signals"], run_ts)
 
     mlflow.set_experiment(a.experiment)
     with mlflow.start_run(run_name="qd_build"):
@@ -132,6 +135,38 @@ def gold(spark: SparkSession, a: argparse.Namespace) -> None:
         mlflow.sklearn.log_model(metrics["model"], "machine_risk_model")
 
     parity(tables, res)
+
+
+LLM_LABELS = ["porosity", "surface_finish", "dimensional", "burr", "assembly", "none"]
+
+
+def ai_labels(spark: SparkSession, fq: str, model: str) -> pd.DataFrame:
+    prompt = (
+        "Classify this customer complaint about a manufactured pump or valve part. "
+        f"Answer with exactly one label from: {', '.join(LLM_LABELS)}. Use none if it is not a quality defect."
+    )
+    pdf = spark.sql(
+        f"SELECT ticket_id, ai_query('{model}', concat('{prompt}\\nSubject: ', coalesce(subject, ''), "
+        f"'\\nBody: ', coalesce(body, ''))) AS raw FROM {fq}.silver_tickets"
+    ).toPandas()
+    norm = pdf.raw.fillna("").str.lower().str.replace(r"[\s-]+", "_", regex=True)
+    pdf["defect_type"] = norm.map(lambda r: next((lb for lb in LLM_LABELS if lb in r), "none"))
+    return pdf
+
+
+def shadow_llm(spark: SparkSession, model: str, fq: str, ev: str, signals: pd.DataFrame, run_ts: pd.Timestamp) -> None:
+    """Score ai_query labels next to the keyword labels. Gold tables keep the keyword path until the LLM wins."""
+    from qd import evaluate
+
+    truth = spark.table(f"{ev}.ticket_truth").toPandas()
+    rows = [("keyword", "", evaluate.ticket_accuracy(signals, truth), "")]
+    try:
+        rows.append(("ai_query", model, evaluate.ticket_accuracy(ai_labels(spark, fq, model), truth), ""))
+    except PySparkException as e:  # model access is granted per workspace; a denied call must not fail the build
+        rows.append(("ai_query", model, float("nan"), str(e)[:500]))
+    df = pd.DataFrame(rows, columns=["method", "model", "ticket_extraction_accuracy", "error"]).assign(run_ts=run_ts)
+    print(df.drop(columns="error").to_string(index=False), df.error.iloc[-1][:200])
+    to_sdf(spark, df).write.mode("append").saveAsTable(f"{ev}.extraction_eval")
 
 
 def parity(tables: dict[str, pd.DataFrame], res: pd.DataFrame) -> None:
@@ -169,6 +204,7 @@ def main() -> None:
     p.add_argument("--schema", required=True)
     p.add_argument("--eval-schema", required=True)
     p.add_argument("--experiment", required=True)
+    p.add_argument("--llm-model", default="")
     a = p.parse_args()
     sys.path.insert(0, f"{a.root}/src")
     spark = SparkSession.builder.getOrCreate()
