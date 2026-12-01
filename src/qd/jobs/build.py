@@ -31,7 +31,7 @@ KEYS = {
 }
 ACTION_DDL = (
     "proposal_id STRING, issue_id STRING, action_type STRING, draft_text STRING, "
-    "status STRING, decided_by STRING, decided_ts TIMESTAMP"
+    "status STRING, decided_by STRING, decided_ts TIMESTAMP, drafted_by STRING"
 )
 
 
@@ -101,11 +101,18 @@ def gold(spark: SparkSession, a: argparse.Namespace) -> None:
     for name, pdf in tables.items():
         write(to_sdf(spark, pdf), f"{fq}.{name}")
 
-    # Approvals live in this table; only insert new proposals, never overwrite a human decision.
+    if a.llm_model:
+        proposals = llm_drafts(spark, a.llm_model, tables["gold_issue_cards"], proposals)
+
+    # Approvals live in this table; refresh drafts still awaiting a decision, never touch a decided one.
     spark.sql(f"CREATE TABLE IF NOT EXISTS {fq}.action_proposals ({ACTION_DDL})")
+    if "drafted_by" not in spark.table(f"{fq}.action_proposals").columns:
+        spark.sql(f"ALTER TABLE {fq}.action_proposals ADD COLUMNS (drafted_by STRING)")
     to_sdf(spark, proposals).createOrReplaceTempView("new_proposals")
     spark.sql(
         f"MERGE INTO {fq}.action_proposals t USING new_proposals s ON t.proposal_id = s.proposal_id "
+        "WHEN MATCHED AND t.status = 'proposed' THEN UPDATE SET "
+        "action_type = s.action_type, draft_text = s.draft_text, drafted_by = s.drafted_by "
         "WHEN NOT MATCHED THEN INSERT *"
     )
 
@@ -167,6 +174,27 @@ def shadow_llm(spark: SparkSession, model: str, fq: str, ev: str, signals: pd.Da
     df = pd.DataFrame(rows, columns=["method", "model", "ticket_extraction_accuracy", "error"]).assign(run_ts=run_ts)
     print(df.drop(columns="error").to_string(index=False), df.error.iloc[-1][:200])
     to_sdf(spark, df).write.mode("append").saveAsTable(f"{ev}.extraction_eval")
+
+
+def llm_drafts(spark: SparkSession, model: str, cards: pd.DataFrame, proposals: pd.DataFrame) -> pd.DataFrame:
+    """LLM writes the 8D draft per issue card; any failed or empty answer keeps the rule-based text."""
+    from qd.rca import eight_d_prompt
+
+    prompts = pd.DataFrame({"issue_id": cards.issue_id, "prompt": cards.apply(eight_d_prompt, axis=1)})
+    to_sdf(spark, prompts).createOrReplaceTempView("draft_prompts")
+    try:
+        out = spark.sql(f"SELECT issue_id, ai_query('{model}', prompt) AS draft FROM draft_prompts").toPandas()
+    except PySparkException as e:
+        print("llm_drafts skipped:", str(e)[:300])
+        return proposals
+    drafts = out.set_index("issue_id").draft.str.strip().dropna()
+    drafts = drafts[drafts != ""]
+    p = proposals.copy()
+    hit = p.issue_id.isin(drafts.index)
+    p.loc[hit, "draft_text"] = p.loc[hit, "issue_id"].map(drafts)
+    p.loc[hit, "drafted_by"] = model
+    print(f"llm_drafts: {hit.sum()}/{len(p)} drafted by {model}")
+    return p
 
 
 def parity(tables: dict[str, pd.DataFrame], res: pd.DataFrame) -> None:

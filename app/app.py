@@ -303,7 +303,10 @@ def rca_view(d: dict[str, pd.DataFrame], user: str) -> None:
         props = q(f"SELECT * FROM {FQ}.action_proposals WHERE issue_id = '{iid}' ORDER BY proposal_id")
         for _, p in props.iterrows():
             st.markdown(f"**{p.action_type}** · status `{p.status}`")
-            st.write(p.draft_text)
+            by = p.get("drafted_by")
+            if isinstance(by, str) and by != "rules":
+                st.caption(f"8D draft written by {by.removeprefix('system.ai.')} (ai_query) from the evidence above.")
+            st.markdown(p.draft_text)
             if p.status == "proposed":
                 a, r = st.columns(2)
                 for col, label, status in ((a, "Approve", "approved"), (r, "Reject", "rejected")):

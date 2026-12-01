@@ -283,6 +283,23 @@ def _recommend(factor: str, vals: list[str], dt: str, ev: dict) -> tuple[str, st
     return "8D", f"Open an 8D on {LABEL[dt].lower()} defects for {FACTOR_LABEL[factor]} {v}."
 
 
+def eight_d_prompt(card: pd.Series) -> str:
+    """Grounded prompt: the model may only restate numbers from the card, never invent new ones."""
+    return (
+        "You are a quality engineer at a pump and valve plant. Write a concise 8D report draft for the issue "
+        "below, for a plant manager to approve. Use exactly eight lines, D1 to D8, each starting with "
+        "'**D1 Team:**', '**D2 Problem:**', '**D3 Containment:**', '**D4 Root cause:**', "
+        "'**D5 Corrective action:**', '**D6 Verification:**', '**D7 Prevention:**', '**D8 Closure:**'. "
+        "At most 180 words. Use only facts and numbers given here; do not invent names, dates or figures. "
+        "Plain text, no preamble.\n\n"
+        f"Issue {card.issue_id}: {card.title}\n"
+        f"Evidence: {card.explanation}\n"
+        f"Excess cost last 90 days: SEK {card.excess_copq_sek_90d:,.0f}. "
+        f"Projected cost next 30 days if not fixed: SEK {card.projected_copq_sek_next_30d:,.0f}.\n"
+        f"Recommended action ({card.recommended_action}): {card.recommended_text}"
+    )
+
+
 def action_proposals(cards: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(
         {
@@ -293,5 +310,6 @@ def action_proposals(cards: pd.DataFrame) -> pd.DataFrame:
             "status": "proposed",
             "decided_by": None,
             "decided_ts": pd.NaT,
+            "drafted_by": "rules",
         }
     )

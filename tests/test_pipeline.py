@@ -59,6 +59,15 @@ def test_actions_need_human_approval(build: Build) -> None:
     assert (ap.status == "proposed").all() and ap.decided_by.isna().all()
 
 
+def test_8d_prompt_grounded_in_card(build: Build) -> None:
+    from qd.rca import eight_d_prompt
+
+    for _, card in build.tables["gold_issue_cards"].iterrows():
+        p = eight_d_prompt(card)
+        assert card.issue_id in p and card.recommended_text in p and "D8 Closure" in p
+        assert f"SEK {card.excess_copq_sek_90d:,.0f}" in p
+
+
 def test_risk_model_close_to_naive(build: Build) -> None:
     m = build.metrics
     assert m["mae"] <= 1.1 * m["mae_naive_7d"]
