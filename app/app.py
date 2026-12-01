@@ -141,6 +141,11 @@ def load() -> dict[str, pd.DataFrame]:
         ),
         "impact": q(f"SELECT * FROM {FQ}.gold_fix_impact ORDER BY savings_sek_year DESC"),
         "fixcfg": q(f"SELECT param, value FROM {FQ}.config_fix"),
+        "mach": q(
+            f"SELECT line_id, machine_id, sum(copq_sek) AS copq FROM {FQ}.gold_batch_quality "
+            f"WHERE prod_date > date_sub((SELECT max(prod_date) FROM {FQ}.gold_batch_quality), 90) GROUP BY 1, 2"
+        ),
+        "lift": q(f"SELECT * FROM {FQ}.gold_root_cause_lift WHERE excess_copq_sek > 0 ORDER BY excess_copq_sek DESC"),
     }
 
 
@@ -206,7 +211,7 @@ def plant_view(d: dict[str, pd.DataFrame]) -> None:
             unsafe_allow_html=True,
         )
     st.caption("Open the Issue RCA tab for the evidence and the proposed action.")
-    business_case(d)
+    st.caption("Open the Business case tab for the predicted payback of fixing these issues.")
 
     eyebrow("Machine early warning")
     today["drift"] = today.vib_drift_z.map(lambda z: f">{Z_CAP:.0f}σ" if z >= Z_CAP else f"{z:.1f}σ")
@@ -291,6 +296,100 @@ def plant_view(d: dict[str, pd.DataFrame]) -> None:
         st.caption("One plant in the data, so the breakdown is by line. Chart shows full weeks only.")
 
 
+def confidence(r) -> str:  # type: ignore[no-untyped-def]
+    if r.status != "active":
+        return "Low: repeat only"
+    agree = r.savings_low_sek_year / r.savings_sek_year if r.savings_sek_year else 0.0
+    one_source = len(json.loads(r.prediction_sources)) < 2
+    if agree >= 0.7 and not one_source:
+        return "High"
+    return "Medium" if agree >= 0.4 and not one_source else "Low"
+
+
+def cost_breakdown(d: dict[str, pd.DataFrame]) -> None:
+    """Where the 90-day cost of poor quality comes from, one view at a time."""
+    total = float(d["copq90"].copq.iloc[0])
+    eyebrow(f"Where the {sek(total)} comes from · last 90 days")
+    view = st.segmented_control(
+        "Break down by", ["Issue", "Line", "Machine"], default="Issue", label_visibility="collapsed"
+    )
+    if view == "Line":
+        t = d["lines"].rename(columns={"line_id": "Part", "copq": "Cost"})[["Part", "Cost"]]
+    elif view == "Machine":
+        m = d["mach"].sort_values("copq", ascending=False)
+        t = pd.DataFrame({"Part": m.machine_id + " (" + m.line_id + ")", "Cost": m.copq})
+    else:
+        c = d["cards"]
+        rest = total - float(c.excess_copq_sek_90d.sum())
+        t = pd.DataFrame(
+            {
+                "Part": [*(c.issue_id + ": " + c.title), "Normal scrap, rework and complaints (no recurring cause)"],
+                "Cost": [*c.excess_copq_sek_90d, rest],
+            }
+        )
+    t = t.sort_values("Cost", ascending=False)
+    t["Share"] = t.Cost / total
+    t["Cost"] = t.Cost.map(sek)
+    st.dataframe(
+        t,
+        hide_index=True,
+        use_container_width=True,
+        column_config={"Share": st.column_config.ProgressColumn(format="percent", min_value=0, max_value=1)},
+    )
+
+
+def other_problems(d: dict[str, pd.DataFrame]) -> None:
+    """Elevated segments that are not issue cards: what fixing them could save, and why they are not proven yet."""
+    cards, lift = d["cards"], d["lift"]
+    line_of = dict(zip(d["mach"].machine_id, d["mach"].line_id))
+    # A segment overlaps a card when it has the same defect type and contains or sits inside the card's segment.
+    covered: dict[str, set[str]] = {}
+    for c in cards.itertuples():
+        vals = set(c.factor_value.split("|"))
+        vals |= {v.split("-")[1] for v in vals if v.startswith("LOT-")} | {line_of[v] for v in vals if v in line_of}
+        covered.setdefault(c.defect_type, set()).update(vals)
+    over = lift.apply(
+        lambda r: bool(
+            {*r.factor_value.split("|"), line_of.get(r.factor_value, "")} & covered.get(r.defect_type, set())
+        ),
+        axis=1,
+    )
+    o = lift[~over & (lift.lift > 1.2)].head(6)
+    eyebrow(f"Other problem areas · {len(o)} beyond the issues above")
+    if o.empty:
+        st.caption("No other segment runs above the plant baseline.")
+        return
+
+    def why(r) -> str:  # type: ignore[no-untyped-def]
+        if r.lift < 2:
+            return f"only {r.lift:.1f}× baseline"
+        if r.p_value >= 0.01:
+            return "could be chance"
+        if r.excess_defects < 20:
+            return "too few defects"
+        return f"seen in {r.weeks_present} weeks only"
+
+    st.dataframe(
+        pd.DataFrame(
+            {
+                "Segment": o.factor.map(FACTOR_NAMES).fillna(o.factor) + " " + o.factor_value.str.replace("|", " · "),
+                "Defect": o.defect_type.str.replace("_", " "),
+                "Rate vs baseline": o.lift.map("{:.1f}×".format),
+                "Excess cost, 90 days": o.excess_copq_sek.map(sek),
+                "Max saving / year": (o.excess_copq_sek * 365 / 90).map(sek),
+                "Not an issue yet because": o.apply(why, axis=1),
+            }
+        ),
+        hide_index=True,
+        use_container_width=True,
+    )
+    st.caption(
+        "Max saving assumes the segment drops to the plant baseline: an upper bound with low confidence. Each one "
+        "becomes an issue card with a fix and payback once it passes the same tests (≥2× baseline, p < 0.01, "
+        "≥20 excess defects, ≥3 weeks)."
+    )
+
+
 def business_case(d: dict[str, pd.DataFrame]) -> None:
     """GM view: predicted effect of each fix, what it costs, and whether the investment pays back."""
     fi = d["impact"]
@@ -349,10 +448,28 @@ def business_case(d: dict[str, pd.DataFrame]) -> None:
                 for m, lo, hi, a in zip(fi.savings_sek_year, fi.savings_low_sek_year, fi.savings_high_sek_year, live)
             ],
             "Payback": [months(p) if a else f"{months(p)} if it recurs" for p, a in zip(fi.payback_months, live)],
+            "Confidence": [confidence(r) for r in fi.itertuples()],
             "Worth it": fi.worth_it.map({True: "yes", False: "no"}),
         }
     )
-    st.dataframe(tbl, hide_index=True, use_container_width=True)
+    st.dataframe(
+        tbl,
+        hide_index=True,
+        use_container_width=True,
+        column_config={
+            "Confidence": st.column_config.TextColumn(
+                help="High: the plant's own history and the risk model predict savings within 30% of each other. "
+                "Medium: within 60%. Low: they disagree more, or only one source exists."
+            )
+        },
+    )
+    headroom = sav - run  # largest investment that still pays back in 12 months at the predicted savings
+    st.markdown(
+        f"**How far to trust it.** Measured from the plant's data: defect rates, volumes and the cost per defect "
+        f"(config_copq). Assumed: the fix costs and the {sek(rollout)} rollout (config_fix), for plant finance to "
+        f"replace with quotes. Payback stays within 12 months unless the investment exceeds {sek(headroom)} "
+        f"({headroom / invest:.1f}× the estimate). If only the low case holds, payback is {months(pb_low)}."
+    )
     with st.expander("How each predicted rate is built"):
         st.dataframe(
             pd.DataFrame(
@@ -643,12 +760,16 @@ def main() -> None:
         unsafe_allow_html=True,
     )
     d = load()
-    t1, t2, t3 = st.tabs(["Plant risk", "Issue RCA", "Ask"])
+    t1, t2, t3, t4 = st.tabs(["Plant risk", "Business case", "Issue RCA", "Ask"])
     with t1:
         plant_view(d)
     with t2:
-        rca_view(d, user)
+        business_case(d)
+        cost_breakdown(d)
+        other_problems(d)
     with t3:
+        rca_view(d, user)
+    with t4:
         chat()
     st.markdown(
         '<div class="footer">Prototype on synthetic data with planted storylines. Not validated on real plant data. '
