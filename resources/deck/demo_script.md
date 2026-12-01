@@ -12,7 +12,7 @@ Run against the live app (`quality-detective-2hero`) and the published dashboard
 
 Open the app's Plant Risk view.
 
-> "Top line: 90-day cost of poor quality, defect rate, complaints. Below it, machines trending toward a quality escape right now — machine M04 is flagged **high risk**. The model caught this 22 days before the defect rate crossed 5% and stayed there — that's three weeks of lead time a weekly report would never give you."
+> "Top line: 90-day cost of poor quality, defect rate, complaints. Below it, machines trending toward a quality escape right now — machine M04 is flagged **high risk**. The model caught this 16 days before the 7-day defect rate first crossed 5% — that's more than two weeks of lead time a weekly report would never give you."
 
 Point at the COPQ trend and the M04 risk tile.
 
@@ -54,5 +54,5 @@ Return to slide 6 or just talk to camera.
 
 - **Why trust the SEK number?** `config_copq` is one small table: scrap at unit cost, rework at 0.4h × 650 SEK/h, complaints at 4,500 SEK handling + 3× unit price for field failures. It's shown in the app footer — nothing hidden.
 - **Why trust the detection?** Two-proportion z-test, lift ≥ 2×, p < 0.01, excess defects ≥ 20, and the issue has to recur across ≥ 3 distinct weeks — not a one-day blip.
-- **What about the ML model's accuracy?** Its plant-wide MAE is roughly in line with a naive 7-day trailing average — because most machines are quiet and a trailing average tracks a flat line just fine. The value is on the machine that *isn't* flat: a trailing average is reactive by construction, so it only moves after the problem shows up in the data. The model moved three weeks earlier.
+- **What about the ML model's accuracy?** Its plant-wide MAE is roughly in line with a naive 7-day trailing average — because most machines are quiet and a trailing average tracks a flat line just fine. The value is on the machine that *isn't* flat: a trailing average is reactive by construction, so it only moves after the problem shows up in the data. The model moved 16 days earlier.
 - **What's off the table today?** Real customer data, image-based defect detection, multiple plants, and any action the app takes without a human clicking approve.

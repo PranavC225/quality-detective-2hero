@@ -193,7 +193,7 @@ ul.gen li .k{color:var(--accent); font-weight:700; flex:0 0 auto}
     <h2 class="title">One lakehouse pipeline, one early-warning model, one human-approved loop</h2>
     <div class="grid g4" style="margin-top:20px">
       <div class="card"><h3>Bronze &rarr; Silver &rarr; Gold</h3><p class="body">Serverless Lakeflow job builds <code>team_2hero.quality_detective</code> end to end: typed/deduplicated silver, then lift-RCA, issue cards, COPQ, and daily KPIs in gold.</p></div>
-      <div class="card"><h3>Early warning</h3><p class="body">Gradient-boosted model on lagged sensor stats + calibration gap, logged to MLflow with SHAP drivers. Flagged machine M04 <strong>high risk 22 days</strong> before its defect rate crossed 5% and stayed there.</p></div>
+      <div class="card"><h3>Early warning</h3><p class="body">Gradient-boosted model on lagged sensor stats + calibration gap, logged to MLflow with SHAP drivers. Flagged machine M04 <strong>high risk 16 days</strong> before its 7-day defect rate first crossed 5%.</p></div>
       <div class="card"><h3>Ticket extraction</h3><p class="body"><code>ai_query</code> on a Unity Gateway <code>system.ai.*</code> model, JSON-schema output, with a keyword fallback. 100% extraction accuracy against the hidden eval set today.</p></div>
       <div class="card"><h3>Human-in-the-loop app</h3><p class="body">Streamlit on Databricks Apps, SQL warehouse-backed. Reads gold only, writes only to <code>action_proposals</code> &mdash; never touches the eval schema, never acts without approval.</p></div>
     </div>
