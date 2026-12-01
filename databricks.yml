@@ -23,8 +23,18 @@ variables:
   llm_model:
     description: ai_query model for the shadow ticket eval; empty skips it
     default: ""
+  warehouse_id:
+    description: SQL warehouse backing the executive dashboard
+    default: b1b34299cac61bd9
 
 resources:
+  dashboards:
+    qd_executive:
+      display_name: "Quality Detective — Plant Executive View"
+      file_path: resources/dashboards/qd_executive.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      dataset_schema: ${var.schema}
   jobs:
     qd_build:
       name: qd_build

@@ -1,0 +1,314 @@
+{
+  "datasets": [
+    {
+      "name": "daily_kpi",
+      "displayName": "Daily KPI (full 120d history)",
+      "queryLines": [
+        "SELECT prod_date, line_id, units_produced, units_defective, first_pass_yield, copq_sek, complaints\n",
+        "FROM gold_daily_kpi"
+      ]
+    },
+    {
+      "name": "kpi_90d",
+      "displayName": "Daily KPI (last 90 days)",
+      "queryLines": [
+        "SELECT prod_date, line_id, units_produced, units_defective, first_pass_yield, copq_sek, complaints\n",
+        "FROM gold_daily_kpi\n",
+        "WHERE prod_date >= (SELECT date_sub(max(prod_date), 90) FROM gold_daily_kpi)"
+      ],
+      "columns": [
+        {"displayName": "Cost of Poor Quality (90d)", "description": "Sum of COPQ SEK over the trailing 90 days", "expression": "SUM(`copq_sek`)"},
+        {"displayName": "Plant Defect Rate (90d)", "description": "Defective units over produced units, trailing 90 days", "expression": "SUM(`units_defective`) * 1.0 / SUM(`units_produced`)"},
+        {"displayName": "Customer Complaints (90d)", "description": "Linked complaint tickets, trailing 90 days", "expression": "SUM(`complaints`)"}
+      ]
+    },
+    {
+      "name": "issue_cards",
+      "displayName": "Issue cards",
+      "queryLines": [
+        "SELECT issue_id, title, defect_type, factor, factor_value, round(lift,1) AS lift,\n",
+        "       excess_copq_sek_90d, projected_copq_sek_next_30d, linked_ticket_count, status\n",
+        "FROM gold_issue_cards\n",
+        "ORDER BY excess_copq_sek_90d DESC"
+      ],
+      "columns": [
+        {"displayName": "Recurring Issues Flagged", "description": "Count of detected recurring quality issues", "expression": "COUNT(`issue_id`)"}
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "overview",
+      "displayName": "Plant Executive Overview",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "txt_title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Manufacturing Quality Detective — Plant Executive View\n",
+                "\n",
+                "Which recurring issues cost the most, and how is the plant trending. Synthetic data, prototype — planted storylines for demo purposes."
+              ]
+            }
+          },
+          "position": {"x": 0, "y": 0, "width": 12, "height": 2}
+        },
+        {
+          "widget": {
+            "name": "counter_copq",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpi_90d",
+                  "fields": [
+                    {"name": "measure(Cost of Poor Quality (90d))", "expression": "MEASURE(`Cost of Poor Quality (90d)`)"},
+                    {"name": "weekly(prod_date)", "expression": "DATE_TRUNC(\"WEEK\", `prod_date`)"}
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(Cost of Poor Quality (90d))",
+                  "displayName": "Cost of Poor Quality, 90d",
+                  "format": {"type": "number-currency", "currencyCode": "SEK", "abbreviation": "compact", "decimalPlaces": {"type": "max", "places": 1}}
+                },
+                "period": {"fieldName": "weekly(prod_date)"}
+              },
+              "frame": {"title": "Cost of Poor Quality, 90d", "showTitle": true}
+            }
+          },
+          "position": {"x": 0, "y": 2, "width": 3, "height": 4}
+        },
+        {
+          "widget": {
+            "name": "counter_defect_rate",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpi_90d",
+                  "fields": [
+                    {"name": "measure(Plant Defect Rate (90d))", "expression": "MEASURE(`Plant Defect Rate (90d)`)"},
+                    {"name": "weekly(prod_date)", "expression": "DATE_TRUNC(\"WEEK\", `prod_date`)"}
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(Plant Defect Rate (90d))",
+                  "displayName": "Plant Defect Rate, 90d",
+                  "format": {"type": "number-percent", "decimalPlaces": {"type": "max", "places": 2}}
+                },
+                "period": {"fieldName": "weekly(prod_date)"}
+              },
+              "frame": {"title": "Plant Defect Rate, 90d", "showTitle": true}
+            }
+          },
+          "position": {"x": 3, "y": 2, "width": 3, "height": 4}
+        },
+        {
+          "widget": {
+            "name": "counter_complaints",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpi_90d",
+                  "fields": [
+                    {"name": "measure(Customer Complaints (90d))", "expression": "MEASURE(`Customer Complaints (90d)`)"},
+                    {"name": "weekly(prod_date)", "expression": "DATE_TRUNC(\"WEEK\", `prod_date`)"}
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(Customer Complaints (90d))",
+                  "displayName": "Customer Complaints, 90d",
+                  "format": {"type": "number", "abbreviation": "compact", "decimalPlaces": {"type": "max", "places": 0}}
+                },
+                "period": {"fieldName": "weekly(prod_date)"}
+              },
+              "frame": {"title": "Customer Complaints, 90d", "showTitle": true}
+            }
+          },
+          "position": {"x": 6, "y": 2, "width": 3, "height": 4}
+        },
+        {
+          "widget": {
+            "name": "counter_open_issues",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "issue_cards",
+                  "fields": [
+                    {"name": "measure(Recurring Issues Flagged)", "expression": "MEASURE(`Recurring Issues Flagged`)"}
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(Recurring Issues Flagged)",
+                  "displayName": "Recurring Issues Flagged"
+                }
+              },
+              "frame": {"title": "Recurring Issues Flagged", "showTitle": true}
+            }
+          },
+          "position": {"x": 9, "y": 2, "width": 3, "height": 4}
+        },
+        {
+          "widget": {
+            "name": "txt_trend_header",
+            "multilineTextboxSpec": {"lines": ["### Cost trend, and where it's concentrated"]}
+          },
+          "position": {"x": 0, "y": 6, "width": 12, "height": 1}
+        },
+        {
+          "widget": {
+            "name": "line_copq_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "daily_kpi",
+                  "fields": [
+                    {"name": "weekly(prod_date)", "expression": "DATE_TRUNC(\"WEEK\", `prod_date`)"},
+                    {"name": "line_id", "expression": "`line_id`"},
+                    {"name": "sum(copq_sek)", "expression": "SUM(`copq_sek`)"}
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {"fieldName": "weekly(prod_date)", "scale": {"type": "temporal"}, "displayName": "Week"},
+                "y": {"fieldName": "sum(copq_sek)", "scale": {"type": "quantitative"}, "displayName": "COPQ (SEK)"},
+                "color": {"fieldName": "line_id", "scale": {"type": "categorical"}, "displayName": "Line"}
+              },
+              "frame": {"title": "Weekly COPQ by line (120d)", "showTitle": true}
+            }
+          },
+          "position": {"x": 0, "y": 7, "width": 6, "height": 6}
+        },
+        {
+          "widget": {
+            "name": "bar_issue_cost",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "issue_cards",
+                  "fields": [
+                    {"name": "title", "expression": "`title`"},
+                    {"name": "excess_copq_sek_90d", "expression": "`excess_copq_sek_90d`"}
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {"fieldName": "excess_copq_sek_90d", "scale": {"type": "quantitative"}, "displayName": "Excess COPQ, 90d (SEK)"},
+                "y": {"fieldName": "title", "scale": {"type": "categorical"}, "displayName": "Issue"}
+              },
+              "frame": {"title": "Recurring issues ranked by excess COPQ", "showTitle": true}
+            }
+          },
+          "position": {"x": 6, "y": 7, "width": 6, "height": 6}
+        },
+        {
+          "widget": {
+            "name": "txt_table_header",
+            "multilineTextboxSpec": {"lines": ["### Recurring issues — root cause detail"]}
+          },
+          "position": {"x": 0, "y": 13, "width": 12, "height": 1}
+        },
+        {
+          "widget": {
+            "name": "table_issues",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "issue_cards",
+                  "fields": [
+                    {"name": "title", "expression": "`title`"},
+                    {"name": "defect_type", "expression": "`defect_type`"},
+                    {"name": "factor_value", "expression": "`factor_value`"},
+                    {"name": "lift", "expression": "`lift`"},
+                    {"name": "excess_copq_sek_90d", "expression": "`excess_copq_sek_90d`"},
+                    {"name": "projected_copq_sek_next_30d", "expression": "`projected_copq_sek_next_30d`"},
+                    {"name": "linked_ticket_count", "expression": "`linked_ticket_count`"},
+                    {"name": "status", "expression": "`status`"}
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {"fieldName": "title", "displayName": "Issue"},
+                  {"fieldName": "defect_type", "displayName": "Defect type"},
+                  {"fieldName": "factor_value", "displayName": "Where"},
+                  {"fieldName": "lift", "displayName": "Lift vs baseline"},
+                  {"fieldName": "excess_copq_sek_90d", "displayName": "Excess COPQ 90d (SEK)",
+                   "format": {"type": "number-currency", "currencyCode": "SEK", "abbreviation": "compact", "decimalPlaces": {"type": "max", "places": 1}}},
+                  {"fieldName": "projected_copq_sek_next_30d", "displayName": "Projected 30d (SEK)",
+                   "format": {"type": "number-currency", "currencyCode": "SEK", "abbreviation": "compact", "decimalPlaces": {"type": "max", "places": 1}}},
+                  {"fieldName": "linked_ticket_count", "displayName": "Linked tickets"},
+                  {"fieldName": "status", "displayName": "Status"}
+                ]
+              },
+              "frame": {"title": "Issue cards (gold_issue_cards)", "showTitle": true}
+            }
+          },
+          "position": {"x": 0, "y": 14, "width": 12, "height": 6}
+        }
+      ]
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {"light": "#F5F6F8", "dark": "#0E1320"},
+      "widgetBackgroundColor": {"light": "#FFFFFF", "dark": "#151B26"},
+      "widgetBorderColor": {"light": "#FFFFFF", "dark": "#151B26"},
+      "fontColor": {"light": "#0E1320", "dark": "#F5F6F8"},
+      "selectionColor": {"light": "#4361EE", "dark": "#7C93FF"},
+      "visualizationColors": ["#4361EE", "#FFB400", "#C5F23A", "#FF6B6B", "#8338EC", "#00B8A9"],
+      "widgetHeaderAlignment": "LEFT"
+    }
+  }
+}

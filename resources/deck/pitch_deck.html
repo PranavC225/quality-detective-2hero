@@ -1,0 +1,293 @@
+<title>Quality Detective Pitch</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* layout: vertically stacked full-height slides, scroll-snapped; two fixed-navy bookend slides, theme-aware content slides between */
+:root{
+  --bg:#F5F6F8; --surface:#FFFFFF; --ink:#0E1320; --muted:#5B6170;
+  --accent:#4361EE; --accent-ink:#FFFFFF; --line:#D9DCE3; --lime:#C5F23A;
+  --radius:16px;
+  padding-left:max(16px, env(safe-area-inset-left,0px));
+  padding-right:max(16px, env(safe-area-inset-right,0px));
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0E1320; --surface:#151B26; --ink:#F5F6F8; --muted:#9AA3B2;
+    --accent:#6C85FF; --accent-ink:#0E1320; --line:#262E3D; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0E1320; --surface:#151B26; --ink:#F5F6F8; --muted:#9AA3B2;
+  --accent:#6C85FF; --accent-ink:#0E1320; --line:#262E3D; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{
+  font-family:'Inter',-apple-system,"Segoe UI",sans-serif;
+  scroll-snap-type:y mandatory; overflow-y:auto; height:100%;
+  font-variant-numeric:tabular-nums;
+}
+html{height:100%}
+h1,h2,h3,.eyebrow,.num{font-family:'Space Grotesk',Inter,sans-serif}
+h1,h2,h3{text-wrap:balance; margin:0}
+p{margin:0}
+
+.slide{
+  scroll-snap-align:start; min-height:100%; width:100%;
+  padding-left:max(16px, env(safe-area-inset-left,0px));
+  padding-right:max(16px, env(safe-area-inset-right,0px));
+  padding-block:56px;
+  display:flex; flex-direction:column; justify-content:center;
+  position:relative;
+}
+.inner{max-width:1040px; margin:0 auto; width:100%}
+
+.eyebrow{
+  color:var(--accent); font-size:.78rem; font-weight:700; letter-spacing:.09em;
+  text-transform:uppercase; margin-bottom:14px; display:flex; align-items:center; gap:10px;
+}
+.eyebrow .n{opacity:.55; font-weight:600}
+
+h1.big{font-size:clamp(2.1rem,5.2vw,3.6rem); line-height:1.08; font-weight:700; letter-spacing:-.01em}
+h2.title{font-size:clamp(1.7rem,3.6vw,2.6rem); line-height:1.12; font-weight:700; letter-spacing:-.01em; margin-bottom:6px}
+.sub{color:var(--muted); font-size:1.05rem; line-height:1.55; max-width:680px}
+
+.grid{display:grid; gap:18px}
+.g2{grid-template-columns:1fr 1fr}
+.g3{grid-template-columns:1fr 1fr 1fr}
+.g4{grid-template-columns:repeat(4,1fr)}
+@media (max-width:760px){ .g2,.g3,.g4{grid-template-columns:1fr} }
+
+.card{
+  background:var(--surface); border:1px solid var(--line); border-radius:var(--radius);
+  padding:22px 24px; min-width:0;
+}
+.card h3{font-size:1.02rem; margin-bottom:8px}
+.card p.body{color:var(--muted); font-size:.92rem; line-height:1.55}
+
+.tile .num{font-size:clamp(1.6rem,3vw,2.2rem); font-weight:700; color:var(--accent); line-height:1.05}
+.tile .lbl{color:var(--muted); font-size:.82rem; margin-top:6px; line-height:1.4}
+
+.steps{display:flex; flex-direction:column; gap:14px; margin-top:28px}
+.step{display:flex; gap:16px; align-items:flex-start}
+.step .dot{
+  flex:0 0 auto; width:30px; height:30px; border-radius:50%; background:var(--accent);
+  color:var(--accent-ink); font-weight:700; font-size:.85rem; display:flex; align-items:center;
+  justify-content:center; margin-top:2px;
+}
+.step .txt h4{margin:0 0 3px; font-size:1rem}
+.step .txt p{color:var(--muted); font-size:.9rem; line-height:1.5}
+
+table{width:100%; border-collapse:collapse; font-size:.86rem}
+th,td{text-align:left; padding:10px 12px; border-bottom:1px solid var(--line)}
+th{color:var(--muted); font-weight:600; font-size:.74rem; text-transform:uppercase; letter-spacing:.05em}
+td.num-cell{font-weight:700; font-variant-numeric:tabular-nums}
+.tablewrap{overflow-x:auto; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface)}
+
+.pill{display:inline-block; padding:3px 10px; border-radius:999px; font-size:.72rem; font-weight:700; letter-spacing:.03em}
+.pill.open{background:rgba(67,97,238,.12); color:var(--accent)}
+
+/* dark bookend slides: fixed palette regardless of system theme */
+.slide.cover{background:#0E1320; color:#F5F6F8}
+.slide.cover .eyebrow{color:var(--lime)}
+.slide.cover .sub{color:#B7BECB}
+.slide.cover .card{background:#1A2130; border-color:#262E3D}
+.slide.cover .card .num{color:var(--lime)}
+.slide.cover .card .lbl{color:#9AA3B2}
+.slide.cover .divider{height:1px; background:#262E3D; margin:28px 0}
+
+.flow-arrow{color:var(--muted); font-size:1.3rem; align-self:center}
+
+.footer-note{position:absolute; left:0; right:0; bottom:18px; text-align:center; color:var(--muted); font-size:.74rem;
+  padding-left:max(16px, env(safe-area-inset-left,0px)); padding-right:max(16px, env(safe-area-inset-right,0px));}
+.slide.cover .footer-note{color:#6B7488}
+
+/* nav */
+nav.dots{
+  position:fixed; right:max(18px, env(safe-area-inset-right,0px)); top:50%; transform:translateY(-50%);
+  display:flex; flex-direction:column; gap:10px; z-index:20;
+}
+nav.dots button{
+  width:9px; height:9px; border-radius:50%; border:none; background:var(--muted); opacity:.4;
+  cursor:pointer; padding:0;
+}
+nav.dots button.active{opacity:1; background:var(--accent)}
+.counter{
+  position:fixed; top:max(18px, env(safe-area-inset-top,0px)); right:max(18px, env(safe-area-inset-right,0px));
+  font-size:.78rem; color:var(--muted); font-weight:600; z-index:20; background:var(--surface);
+  border:1px solid var(--line); border-radius:999px; padding:4px 12px;
+}
+@media (max-width:640px){ nav.dots{display:none} }
+
+ul.gen{margin:0; padding-left:0; list-style:none; display:flex; flex-direction:column; gap:10px}
+ul.gen li{display:flex; gap:10px; font-size:.95rem; line-height:1.5; color:var(--ink)}
+ul.gen li .k{color:var(--accent); font-weight:700; flex:0 0 auto}
+</style>
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&display=swap">
+
+<div class="counter" id="counter">1 / 6</div>
+<nav class="dots" id="dots" aria-label="Slides"></nav>
+
+<!-- SLIDE 1 — COVER / PROBLEM -->
+<section class="slide cover" id="s1">
+  <div class="inner">
+    <div class="eyebrow"><span>Team 2Hero</span><span class="n">&middot;</span><span>Diggibyte &times; Databricks Business Value Hackathon</span></div>
+    <h1 class="big">Manufacturing Quality Detective</h1>
+    <p class="sub" style="margin-top:16px; font-size:1.15rem">A plant quality manager opens one app and sees exactly which recurring defect is costing the most SEK, why it's happening, and what to approve to stop it.</p>
+    <div class="divider"></div>
+    <div class="grid g3">
+      <div class="card tile"><div class="num">1.57%</div><div class="lbl">plant defect rate, last 90 days &mdash; looks fine in a weekly report</div></div>
+      <div class="card tile"><div class="num">≈2.0M SEK</div><div class="lbl">cost of poor quality it's actually generating, same 90 days</div></div>
+      <div class="card tile"><div class="num">44%</div><div class="lbl">of that cost traced to 3 fixable root causes, found automatically</div></div>
+    </div>
+    <p class="sub" style="margin-top:28px">The jury's question: <em>would you invest in putting this into production?</em> This deck, and the live app behind it, make the case: yes &mdash; because it finds the problems that matter, proves why, and asks a human to approve the fix.</p>
+  </div>
+  <div class="footer-note">Synthetic plant data, planted storylines &mdash; prototype built for the hackathon. Slide 1 of 6.</div>
+</section>
+
+<!-- SLIDE 2 — LIVE DEMO FLOW -->
+<section class="slide" id="s2">
+  <div class="inner">
+    <div class="eyebrow"><span class="n">02</span><span>Live demo flow</span></div>
+    <h2 class="title">Three clicks from "something's wrong" to a drafted fix</h2>
+    <p class="sub">The app has two views and a chat box. Every number on screen comes from the same gold tables the business case below is built on &mdash; nothing in the demo is staged separately from the data.</p>
+    <div class="steps">
+      <div class="step"><div class="dot">1</div><div class="txt"><h4>Plant risk view</h4><p>Open the app: 90-day COPQ, defect rate, and complaint count up top, machines currently drifting toward a quality escape below. Machine M04 is flagged <strong>high risk</strong> right now.</p></div></div>
+      <div class="step"><div class="dot">2</div><div class="txt"><h4>Click the M04 issue card &rarr; Issue RCA view</h4><p>Evidence: defect lift by machine, the vibration trend climbing under it, linked customer tickets mentioning "rough surface" and "noise." A plain-language explanation and a drafted maintenance order sit underneath.</p></div></div>
+      <div class="step"><div class="dot">3</div><div class="txt"><h4>Approve or reject</h4><p>One click writes the decision to <code>action_proposals</code>. The app never acts on its own &mdash; every quarantine or 8D proposal waits for a human.</p></div></div>
+      <div class="step"><div class="dot">4</div><div class="txt"><h4>Ask the chat box a follow-up</h4><p>"Which supplier lot is driving the porosity spike?" &mdash; answered straight off the gold tables, no separate system to trust.</p></div></div>
+    </div>
+  </div>
+  <div class="footer-note">Slide 2 of 6</div>
+</section>
+
+<!-- SLIDE 3 — SEK BUSINESS CASE -->
+<section class="slide" id="s3">
+  <div class="inner">
+    <div class="eyebrow"><span class="n">03</span><span>The SEK business case</span></div>
+    <h2 class="title">Three root causes, 44% of the cost, found without a human scanning a Pareto chart</h2>
+    <p class="sub">Every figure below reconciles to <code>gold_batch_quality.copq_sek</code> and the same cost model the app shows in its footer &mdash; scrap at unit cost, rework at 0.4h &times; 650 SEK/h, complaints at 4,500 SEK handling + 3&times; unit price for field failures.</p>
+    <div class="grid g3" style="margin-top:20px">
+      <div class="card tile"><div class="num">1.99M SEK</div><div class="lbl">plant-wide cost of poor quality, trailing 90 days</div></div>
+      <div class="card tile"><div class="num">~8.1M SEK</div><div class="lbl">annualized run rate at the current defect mix</div></div>
+      <div class="card tile"><div class="num">888k SEK</div><div class="lbl">excess cost from just the 3 issues below &mdash; 44% of the total</div></div>
+    </div>
+    <div class="tablewrap" style="margin-top:20px">
+      <table>
+        <thead><tr><th>Issue</th><th>Where</th><th>Lift vs. baseline</th><th>Excess COPQ, 90d</th><th>Linked tickets</th></tr></thead>
+        <tbody>
+          <tr><td>Porosity on 3 consecutive supplier lots</td><td>Supplier S3, lots 012&ndash;014</td><td class="num-cell">34.1&times;</td><td class="num-cell">572,620 SEK</td><td class="num-cell">51</td></tr>
+          <tr><td>Surface-finish defects climbing</td><td>Machine M04</td><td class="num-cell">8.1&times;</td><td class="num-cell">212,123 SEK</td><td class="num-cell">16</td></tr>
+          <tr><td>Dimensional defects, skipped calibration</td><td>Line L2, night shift</td><td class="num-cell">6.3&times;</td><td class="num-cell">103,367 SEK</td><td class="num-cell">4</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="footer-note">Slide 3 of 6</div>
+</section>
+
+<!-- SLIDE 4 — ARCHITECTURE -->
+<section class="slide" id="s4">
+  <div class="inner">
+    <div class="eyebrow"><span class="n">04</span><span>Architecture &mdash; everything on Databricks</span></div>
+    <h2 class="title">One lakehouse pipeline, one early-warning model, one human-approved loop</h2>
+    <div class="grid g4" style="margin-top:20px">
+      <div class="card"><h3>Bronze &rarr; Silver &rarr; Gold</h3><p class="body">Serverless Lakeflow job builds <code>team_2hero.quality_detective</code> end to end: typed/deduplicated silver, then lift-RCA, issue cards, COPQ, and daily KPIs in gold.</p></div>
+      <div class="card"><h3>Early warning</h3><p class="body">Gradient-boosted model on lagged sensor stats + calibration gap, logged to MLflow with SHAP drivers. Flagged machine M04 <strong>high risk 22 days</strong> before its defect rate crossed 5% and stayed there.</p></div>
+      <div class="card"><h3>Ticket extraction</h3><p class="body"><code>ai_query</code> on a Unity Gateway <code>system.ai.*</code> model, JSON-schema output, with a keyword fallback. 100% extraction accuracy against the hidden eval set today.</p></div>
+      <div class="card"><h3>Human-in-the-loop app</h3><p class="body">Streamlit on Databricks Apps, SQL warehouse-backed. Reads gold only, writes only to <code>action_proposals</code> &mdash; never touches the eval schema, never acts without approval.</p></div>
+    </div>
+    <div class="card" style="margin-top:18px"><h3>Proof, not a demo trick</h3><p class="body">An eval harness scores every run against planted ground truth no part of the solution can see: all <strong>3 of 3</strong> planted storylines detected and correctly ranked in the top 5 issue cards, every COPQ figure traceable to one documented cost model.</p></div>
+  </div>
+  <div class="footer-note">Slide 4 of 6</div>
+</section>
+
+<!-- SLIDE 5 — WHY THIS GENERALIZES -->
+<section class="slide" id="s5">
+  <div class="inner">
+    <div class="eyebrow"><span class="n">05</span><span>Why this isn't just a manufacturing trick</span></div>
+    <h2 class="title">The same four ingredients show up in most back-office and operations data</h2>
+    <p class="sub">Swap the gold tables and the pattern holds: find where a bad outcome is concentrated, prove it's not noise, price it, and hand a human a drafted fix.</p>
+    <div class="grid g2" style="margin-top:22px">
+      <div class="card">
+        <h3>The four ingredients this engine needs</h3>
+        <ul class="gen" style="margin-top:12px">
+          <li><span class="k">1</span><span>structured event or transaction data (a batch, a claim, a shipment, a call)</span></li>
+          <li><span class="k">2</span><span>a defect, failure, or complaint signal attached to it</span></li>
+          <li><span class="k">3</span><span>a cost model to turn "more of this happens" into SEK</span></li>
+          <li><span class="k">4</span><span>a workflow that can act on an approved proposal</span></li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Where else that pattern lives</h3>
+        <ul class="gen" style="margin-top:12px">
+          <li><span class="k">&bull;</span><span>claims processing &mdash; denial or payout spikes by adjuster, policy type, or region</span></li>
+          <li><span class="k">&bull;</span><span>logistics &mdash; delivery exceptions concentrated by carrier, route, or warehouse</span></li>
+          <li><span class="k">&bull;</span><span>contact centers &mdash; ticket surges by agent, queue, or product</span></li>
+          <li><span class="k">&bull;</span><span>payments &mdash; dispute or fraud lift by merchant, channel, or terminal</span></li>
+        </ul>
+      </div>
+    </div>
+    <p class="sub" style="margin-top:20px">Across all sixteen partner companies in this hackathon, whichever ones run a process with those four ingredients can reuse this engine almost unchanged &mdash; the lift test, the issue-card merge logic, and the approval workflow don't know they're looking at machines.</p>
+  </div>
+  <div class="footer-note">Slide 5 of 6</div>
+</section>
+
+<!-- SLIDE 6 — ROLLOUT / ASK -->
+<section class="slide cover" id="s6">
+  <div class="inner">
+    <div class="eyebrow"><span>06</span><span>Rollout plan</span></div>
+    <h2 class="title" style="color:#F5F6F8">From validated prototype to one plant, then the portfolio</h2>
+    <div class="steps" style="margin-top:24px">
+      <div class="step"><div class="dot" style="background:var(--lime); color:#0E1320">1</div><div class="txt"><h4 style="color:#F5F6F8">Now: prototype validated on synthetic data</h4><p style="color:#B7BECB">3 of 3 planted storylines caught and ranked correctly, every SEK figure reconciles, human approval gate in place.</p></div></div>
+      <div class="step"><div class="dot" style="background:var(--lime); color:#0E1320">2</div><div class="txt"><h4 style="color:#F5F6F8">Pilot: one real plant, 4&ndash;6 weeks</h4><p style="color:#B7BECB">Connect real batch, inspection, and ticket data. Quality engineers validate detected issues against what they already know, tune lift thresholds.</p></div></div>
+      <div class="step"><div class="dot" style="background:var(--lime); color:#0E1320">3</div><div class="txt"><h4 style="color:#F5F6F8">Scale: full portfolio</h4><p style="color:#B7BECB">Roll to every plant, wire approved 8D and quarantine proposals into the existing MES/QMS workflow instead of a manual Pareto review.</p></div></div>
+    </div>
+    <div class="divider"></div>
+    <p class="sub" style="font-size:1.05rem">The ask: compute for a serverless job and a small SQL warehouse, plus one quality engineer's time to validate the pilot against real plant data. Governance stays constant at every stage &mdash; the system drafts, a person decides.</p>
+  </div>
+  <div class="footer-note">Synthetic data, planted storylines &mdash; prototype limitations apply until the pilot runs on real plant data. Slide 6 of 6.</div>
+</section>
+
+<script>
+(function(){
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var dotsEl = document.getElementById('dots');
+  var counterEl = document.getElementById('counter');
+  slides.forEach(function(s, i){
+    var b = document.createElement('button');
+    b.setAttribute('aria-label', 'Go to slide ' + (i+1));
+    if (i === 0) b.className = 'active';
+    b.addEventListener('click', function(){ s.scrollIntoView({behavior:'smooth'}); });
+    dotsEl.appendChild(b);
+  });
+  var dotButtons = Array.prototype.slice.call(dotsEl.children);
+
+  function setActive(idx){
+    dotButtons.forEach(function(b, i){ b.classList.toggle('active', i === idx); });
+    counterEl.textContent = (idx+1) + ' / ' + slides.length;
+  }
+
+  var observer = new IntersectionObserver(function(entries){
+    entries.forEach(function(entry){
+      if (entry.isIntersecting && entry.intersectionRatio > 0.5){
+        setActive(slides.indexOf(entry.target));
+      }
+    });
+  }, {threshold:[0.5]});
+  slides.forEach(function(s){ observer.observe(s); });
+
+  document.addEventListener('keydown', function(e){
+    var current = dotButtons.findIndex(function(b){ return b.classList.contains('active'); });
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight' || e.key === 'PageDown'){
+      var next = Math.min(current + 1, slides.length - 1);
+      slides[next].scrollIntoView({behavior:'smooth'});
+      e.preventDefault();
+    } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'PageUp'){
+      var prev = Math.max(current - 1, 0);
+      slides[prev].scrollIntoView({behavior:'smooth'});
+      e.preventDefault();
+    }
+  });
+})();
+</script>

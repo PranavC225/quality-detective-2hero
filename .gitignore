@@ -25,3 +25,7 @@ data/out/
 
 # Lockfile kept local
 uv.lock
+
+# OS / IDE junk
+.DS_Store
+.idea/
