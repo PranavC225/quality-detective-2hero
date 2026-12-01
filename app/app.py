@@ -36,7 +36,7 @@ st.markdown(
 html, body, [class*="css"] {{ font-family: Inter, -apple-system, Segoe UI, sans-serif; }}
 .eyebrow {{ color: {BLUE}; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
   border-bottom: 1px solid #D9DCE3; padding-bottom: 6px; margin-bottom: 10px; }}
-.tile {{ background: #fff; border: 1px solid #E4E7EC; border-radius: 10px; padding: 18px 20px; height: 100%; }}
+.tile {{ background: #fff; border: 1px solid #E4E7EC; border-radius: 10px; padding: 18px 20px; height: 100%; margin-bottom: 12px; }}
 .tile.dark {{ background: {NAVY}; border-color: {NAVY}; }}
 .tile .num {{ color: {BLUE}; font-size: 2.1rem; font-weight: 700; line-height: 1.1; }}
 .tile.dark .num {{ color: {LIME}; }}
@@ -115,12 +115,23 @@ def load() -> dict[str, pd.DataFrame]:
             f"FROM {FQ}.gold_machine_risk), 60)"
         ),
         "kpi": q(
-            f"SELECT date_trunc('week', prod_date) AS week, count(DISTINCT prod_date) AS days, sum(copq_sek) AS copq_sek, "
-            f"sum(units_produced) AS units, sum(units_defective) AS defects FROM {FQ}.gold_daily_kpi GROUP BY 1 ORDER BY 1"
+            f"SELECT date_trunc('week', prod_date) AS week, line_id, count(DISTINCT prod_date) AS days, "
+            f"sum(copq_sek) AS copq_sek FROM {FQ}.gold_daily_kpi GROUP BY 1, 2 ORDER BY 1, 2"
         ),
         "copq90": q(
             f"SELECT sum(copq_sek) AS copq FROM {FQ}.gold_batch_quality "
             f"WHERE prod_date > date_sub((SELECT max(prod_date) FROM {FQ}.gold_batch_quality), 90)"
+        ),
+        "lines": q(
+            f"SELECT line_id, sum(copq_sek) AS copq, sum(units_defective) AS defects, sum(units_produced) AS units, "
+            f"sum(complaint_count) AS complaints FROM {FQ}.gold_batch_quality "
+            f"WHERE prod_date > date_sub((SELECT max(prod_date) FROM {FQ}.gold_batch_quality), 90) GROUP BY 1 ORDER BY 1"
+        ),
+        # Days from production to the customer complaint: the delay the plant data removes.
+        "lag": q(
+            f"SELECT percentile_approx(datediff(t.created_ts, b.prod_date), 0.5) AS days "
+            f"FROM {FQ}.gold_ticket_signals t JOIN {FQ}.gold_batch_quality b ON t.linked_batch_id = b.batch_id "
+            f"WHERE t.defect_type != 'none'"
         ),
         # 67 days so the 7-day rolling rate is defined across the whole 60-day risk window.
         "daily": q(
@@ -193,6 +204,7 @@ def plant_view(d: dict[str, pd.DataFrame]) -> None:
             unsafe_allow_html=True,
         )
     st.caption("Open the Issue RCA tab for the evidence and the proposed action.")
+    business_case(d)
 
     eyebrow("Machine early warning")
     today["drift"] = today.vib_drift_z.map(lambda z: f">{Z_CAP:.0f}σ" if z >= Z_CAP else f"{z:.1f}σ")
@@ -226,19 +238,109 @@ def plant_view(d: dict[str, pd.DataFrame]) -> None:
         pick = st.selectbox("Machine", today.machine_id, index=0, label_visibility="collapsed")
         risk_trend(risk[risk.machine_id == pick], d["daily"][d["daily"].machine_id == pick])
     with right:
-        eyebrow("Weekly cost of poor quality")
+        eyebrow("Weekly cost of poor quality, by line")
+        wk = d["kpi"][d["kpi"].days == 7].copy()
+        wk["label"] = pd.to_datetime(wk.week).dt.strftime("%d %b")
         st.altair_chart(
-            alt.Chart(d["kpi"][d["kpi"].days == 7])
-            .mark_bar(color=BLUE, cornerRadiusTopLeft=3, cornerRadiusTopRight=3)
+            alt.Chart(wk)
+            .mark_bar()
             .encode(
-                x=alt.X("week:T", title=None, axis=alt.Axis(format="%d %b")),
-                y=alt.Y("copq_sek:Q", title="SEK"),
-                tooltip=[alt.Tooltip("week:T", format="%d %b %Y"), alt.Tooltip("copq_sek:Q", format=",.0f")],
+                x=alt.X(
+                    "label:N",
+                    sort=wk.sort_values("week").label.unique().tolist(),
+                    title="Week starting",
+                    axis=alt.Axis(labelAngle=-45),
+                ),
+                y=alt.Y("sum(copq_sek):Q", title="SEK per week", axis=alt.Axis(format="~s")),
+                color=alt.Color(
+                    "line_id:N",
+                    title="Line",
+                    scale=alt.Scale(domain=["L1", "L2", "L3"], range=["#8C9BF2", BLUE, "#C9D1FB"]),
+                    legend=alt.Legend(orient="top"),
+                ),
+                order=alt.Order("line_id:N"),
+                tooltip=[
+                    alt.Tooltip("label:N", title="Week starting"),
+                    alt.Tooltip("line_id:N", title="Line"),
+                    alt.Tooltip("copq_sek:Q", title="SEK", format=",.0f"),
+                ],
             )
-            .properties(height=300),
+            .properties(height=260),
             use_container_width=True,
         )
-        st.caption("Full weeks only; the partial first and last weeks are left out.")
+        ln = d["lines"].copy()
+        ln["cost"] = ln.copq.map(sek)
+        ln["year"] = (ln.copq * 365 / 90).map(sek)
+        ln["share"] = ln.copq / ln.copq.sum() * 100
+        ln["rate"] = ln.defects / ln.units * 100
+        st.dataframe(
+            ln[["line_id", "cost", "share", "year", "rate", "complaints"]],
+            hide_index=True,
+            use_container_width=True,
+            column_config={
+                "line_id": st.column_config.TextColumn("Line", width="small"),
+                "cost": st.column_config.TextColumn("Cost, 90 days"),
+                "share": st.column_config.NumberColumn("Share", format="%.0f%%"),
+                "year": st.column_config.TextColumn("Per year (est.)"),
+                "rate": st.column_config.NumberColumn("Defect rate", format="%.2f%%"),
+                "complaints": st.column_config.NumberColumn("Complaints"),
+            },
+        )
+        st.caption("One plant in the data, so the breakdown is by line. Chart shows full weeks only.")
+
+
+def business_case(d: dict[str, pd.DataFrame]) -> None:
+    """GM view: does fixing the active issues pay back the money it takes?"""
+    cards = d["cards"]
+    eyebrow("Business case · estimate")
+    left, right = st.columns([1, 3])
+    with left:
+        invest = st.number_input("Investment: rollout plus fixes (SEK)", min_value=0, value=2_500_000, step=250_000)
+        eff = st.slider("Share of the issue cost the fixes remove", 0, 100, 70, step=5, format="%d%%") / 100
+    # Forward-looking: only cost still to come counts. Contained issues (ISS-001) add zero.
+    avoidable = float(cards.projected_copq_sek_next_30d.sum()) * 12
+    savings = avoidable * eff
+    payback = invest / (savings / 12) if savings > 0 else float("inf")
+    net3 = 3 * savings - invest
+    copq_year = float(d["copq90"].copq.iloc[0]) * 365 / 90
+    ev = cards.evidence.map(json.loads)
+    excess = sum(max(e["defects"] - e["units"] * e["baseline_rate"], 0) for e in ev)
+    cut = excess / float(d["lines"].defects.sum()) * eff
+    lag = int(d["lag"].days.iloc[0])
+    with right:
+        r1 = st.columns(3)
+        r1[0].markdown(tile(sek(savings), "expected savings per year", True), unsafe_allow_html=True)
+        r1[1].markdown(
+            tile("never" if payback == float("inf") else f"{payback:.1f} mo", "payback time"), unsafe_allow_html=True
+        )
+        r1[2].markdown(tile(sek(net3), "net benefit over 3 years"), unsafe_allow_html=True)
+        r2 = st.columns(3)
+        r2[0].markdown(
+            tile(sek(copq_year - savings), f"quality cost per year after the fixes, down from {sek(copq_year)}"),
+            unsafe_allow_html=True,
+        )
+        r2[1].markdown(tile(f"−{cut:.0%}", "fewer defects (estimate)"), unsafe_allow_html=True)
+        r2[2].markdown(
+            tile(f"~{lag} days", "earlier than the customer complaint: median time from production to complaint"),
+            unsafe_allow_html=True,
+        )
+    if payback <= 12:
+        verdict = f"Invest. The fixes pay back in {payback:.1f} months and return {sek(net3)} net over 3 years."
+    elif payback <= 36:
+        verdict = f"Marginal. Payback takes {payback:.0f} months. Cut the cost or fix the most expensive issue first."
+    else:
+        verdict = f"Do not invest at this cost. {sek(savings)} a year of savings does not recover {sek(invest)}."
+    verdict += (
+        f" Quality still costs {sek(copq_year - savings)} a year after the fixes; that is normal scrap and rework,"
+        " not these issues."
+    )
+    sowhat(verdict)
+    st.caption(
+        "Estimate on synthetic data. Savings = projected 30-day cost of the active issues × 12 × the share removed. "
+        "Defect cut = excess defects of the recurring issues ÷ all defects in 90 days × the share removed. "
+        "Faster resolution: the issue shows in inspection and sensor data on production day, and each complaint "
+        "arrives already linked to its batch, lot and machine, so nobody traces it by hand."
+    )
 
 
 BADGE = {"high": "🔴 high", "watch": "🟠 watch", "low": "🟢 low"}
