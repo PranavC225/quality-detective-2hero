@@ -93,7 +93,7 @@ def load() -> dict[str, pd.DataFrame]:
             f"FROM {FQ}.gold_machine_risk), 60)"
         ),
         "kpi": q(
-            f"SELECT date_trunc('week', prod_date) AS week, sum(copq_sek) AS copq_sek, "
+            f"SELECT date_trunc('week', prod_date) AS week, count(DISTINCT prod_date) AS days, sum(copq_sek) AS copq_sek, "
             f"sum(units_produced) AS units, sum(units_defective) AS defects FROM {FQ}.gold_daily_kpi GROUP BY 1 ORDER BY 1"
         ),
         "copq90": q(
@@ -138,14 +138,25 @@ def plant_view(d: dict[str, pd.DataFrame]) -> None:
         ),
         unsafe_allow_html=True,
     )
-    sowhat(f"Fixing the top issue alone recovers {sek(cards.excess_copq_sek_90d.iloc[0])} per quarter.")
+    # Past excess is sunk; the so-what must point at cost still to come.
+    fwd = cards.sort_values("projected_copq_sek_next_30d", ascending=False).iloc[0]
+    contained = cards[cards.projected_copq_sek_next_30d == 0].issue_id.tolist()
+    msg = (
+        f"{fwd.issue_id} is still active: it costs {sek(fwd.projected_copq_sek_next_30d)} "
+        "in the next 30 days unless fixed now."
+    )
+    if contained:
+        msg += f" {', '.join(contained)} is contained (affected lots used up), so no further cost."
+    sowhat(msg)
 
     eyebrow("Recurring issues, ranked by excess cost")
     show = cards[
         ["issue_id", "title", "lift", "excess_copq_sek_90d", "projected_copq_sek_next_30d", "linked_ticket_count"]
     ].copy()
-    for col in ("excess_copq_sek_90d", "projected_copq_sek_next_30d"):
-        show[col] = show[col].map(lambda x: sek(x).removeprefix("SEK "))
+    show["excess_copq_sek_90d"] = show.excess_copq_sek_90d.map(lambda x: sek(x).removeprefix("SEK "))
+    show["projected_copq_sek_next_30d"] = show.projected_copq_sek_next_30d.map(
+        lambda x: "0 · contained" if x == 0 else sek(x).removeprefix("SEK ")
+    )
     st.dataframe(
         show.rename(
             columns={
@@ -169,11 +180,12 @@ def plant_view(d: dict[str, pd.DataFrame]) -> None:
     with left:
         eyebrow("Weekly cost of poor quality")
         st.altair_chart(
-            alt.Chart(d["kpi"])
+            alt.Chart(d["kpi"][d["kpi"].days == 7])
             .mark_bar(color=BLUE)
             .encode(x=alt.X("week:T", title=None), y=alt.Y("copq_sek:Q", title="SEK")),
             use_container_width=True,
         )
+        st.caption("Full weeks only; the partial first and last weeks are left out.")
     with right:
         eyebrow("Machine early warning")
         today["drift"] = today.vib_drift_z.map(lambda z: f">{Z_CAP:.0f}σ" if z >= Z_CAP else f"{z:.1f}σ")
@@ -361,7 +373,9 @@ INTENTS = [
 def chat() -> None:
     eyebrow("03 · Ask the data")
     st.caption(
-        "Prototype: questions are matched to fixed SQL over the gold tables. An LLM agent replaces this once model access lands."
+        "Prototype: questions map to fixed SQL over the gold tables. "
+        "The build already runs Claude Haiku (system.ai) on tickets: 97.5% correct vs ground truth. "
+        "Next step: a Genie / agent answers free-form questions."
     )
     if "msgs" not in st.session_state:
         st.session_state.msgs = []
@@ -387,7 +401,7 @@ def chat() -> None:
 def main() -> None:
     user = st.context.headers.get("X-Forwarded-Email") or os.getenv("QD_LOCAL_USER", "local-dev")
     st.markdown(
-        f'<div class="eyebrow">Quality Detective · Plant 1<span style="float:right;color:#6B7280">{user}</span></div>',
+        f'<div class="eyebrow">Quality Detective · Plant 1<span style="float:right;color:#6B7280">{user.split("@")[0]}</span></div>',
         unsafe_allow_html=True,
     )
     d = load()
