@@ -167,11 +167,11 @@ def plant_view(d: dict[str, pd.DataFrame]) -> None:
     st.markdown(f"### {len(cards)} recurring quality issues cost {sek(cards.excess_copq_sek_90d.sum())} in 90 days")
     cols = st.columns(4)
     cols[0].markdown(
-        tile(sek(cards.excess_copq_sek_90d.sum()), "excess COPQ from recurring issues, 90 days", True),
+        tile(sek(cards.excess_copq_sek_90d.sum()), "excess cost from recurring issues, 90 days", True),
         unsafe_allow_html=True,
     )
     cols[1].markdown(
-        tile(sek(float(d["copq90"].copq.iloc[0])), "total cost of poor quality, 90 days"), unsafe_allow_html=True
+        tile(sek(float(d["copq90"].copq.iloc[0])), "total cost, 90 days"), unsafe_allow_html=True
     )
     cols[2].markdown(
         tile(sek(cards.projected_copq_sek_next_30d.sum()), "projected next 30 days if nothing changes"),
@@ -228,7 +228,7 @@ def plant_view(d: dict[str, pd.DataFrame]) -> None:
         column_config={
             "machine_id": st.column_config.TextColumn("Machine", width="small"),
             "line_id": st.column_config.TextColumn("Line", width="small"),
-            "band": st.column_config.TextColumn("Risk", width="small"),
+            "band": st.column_config.TextColumn("Cost Risk", width="small"),
             "pred": st.column_config.NumberColumn("Predicted defect rate", format="%.1f%%"),
             "drift": st.column_config.TextColumn("Vibration drift", width="small"),
             "driver": st.column_config.TextColumn("Top driver"),
