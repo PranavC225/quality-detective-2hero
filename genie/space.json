@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "config": {
+    "sample_questions": [
+      {
+        "id": "1e56301802f74f81b44970f4b3e6a6bf",
+        "question": [
+          "Rank the open issue cards by excess cost of poor quality in the last 90 days"
+        ]
+      },
+      {
+        "id": "2c236f89fa084e958d0f44c1e1fc607c",
+        "question": [
+          "Show the weekly defect rate for machine M04 over the last 12 weeks"
+        ]
+      },
+      {
+        "id": "370828efd2f342058cffb543e5f6fe40",
+        "question": [
+          "Which defect types do customer complaints mention most in the last 30 days?"
+        ]
+      },
+      {
+        "id": "3d457bcdee3c40a1988d7c986d2a3504",
+        "question": [
+          "Which machine has the highest failure risk on the latest date, and what are its top drivers?"
+        ]
+      }
+    ]
+  },
+  "data_sources": {
+    "tables": [
+      {
+        "identifier": "team_2hero.quality_detective.gold_batch_quality"
+      },
+      {
+        "identifier": "team_2hero.quality_detective.gold_daily_kpi"
+      },
+      {
+        "identifier": "team_2hero.quality_detective.gold_issue_cards"
+      },
+      {
+        "identifier": "team_2hero.quality_detective.gold_machine_risk"
+      },
+      {
+        "identifier": "team_2hero.quality_detective.gold_root_cause_lift"
+      },
+      {
+        "identifier": "team_2hero.quality_detective.gold_ticket_signals"
+      }
+    ]
+  },
+  "instructions": {
+    "text_instructions": [
+      {
+        "id": "131bb4b6041d49f8b3e31ac69e3c1a74",
+        "content": [
+          "This space covers a pump and valve plant (synthetic data, prototype). ",
+          "Costs are cost of poor quality (COPQ) in SEK. Defect rate = units_defective / units_produced. ",
+          "risk_band in gold_machine_risk is low, watch or high: high when predicted_defect_rate >= 3% or vibration drift z-score (vib_drift_z) >= 3; watch when >= 2% or z >= 2. ",
+          "Issue cards hold the detected root causes with evidence and recommended actions. ",
+          "Answer only from these tables. Round money to whole SEK, rates to one decimal percent, and scores and sensor values to one decimal."
+        ]
+      }
+    ]
+  }
+}
