@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 
 import altair as alt
 import pandas as pd
@@ -16,6 +17,16 @@ WAREHOUSE = os.getenv("QD_WAREHOUSE_ID", "b1b34299cac61bd9")
 FQ = os.getenv("QD_SCHEMA", "team_2hero.quality_detective")
 Z_CAP = 10.0
 BLUE, LIME, NAVY, GREY = "#4361EE", "#C5F23A", "#0E1320", "#F5F6F8"
+FACTOR_NAMES = {
+    "supplier_id": "Supplier",
+    "lot_id": "Material lot",
+    "machine_id": "Machine",
+    "line_id": "Line",
+    "line_shift": "Line · shift",
+    "shift": "Shift",
+    "operator_id": "Operator",
+    "product_id": "Product",
+}
 
 st.set_page_config(page_title="Quality Detective", layout="wide")
 st.markdown(
@@ -35,6 +46,17 @@ html, body, [class*="css"] {{ font-family: Inter, -apple-system, Segoe UI, sans-
 .sowhat b {{ color: {BLUE}; font-size: 0.75rem; letter-spacing: 0.08em; margin-right: 10px; }}
 .stButton button[kind="primary"] {{ background: {BLUE}; border-color: {BLUE}; color: #fff; }}
 .stButton button[kind="primary"]:hover {{ background: {NAVY}; border-color: {NAVY}; }}
+.icard {{ background: #fff; border: 1px solid #E4E7EC; border-radius: 10px; padding: 16px 18px; height: 100%; }}
+.icard .id {{ color: {BLUE}; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; }}
+.icard .t {{ color: {NAVY}; font-weight: 600; margin: 4px 0 10px; line-height: 1.3; }}
+.icard .m {{ color: #3A3F4B; font-size: 0.85rem; line-height: 1.6; }}
+.icard .m b {{ color: {NAVY}; }}
+.pill {{ display: inline-block; border-radius: 999px; padding: 1px 10px; font-size: 0.75rem; font-weight: 600; }}
+.pill.proposed {{ background: #FFF4E0; color: #9A5B00; }}
+.pill.approved {{ background: #E3F7E8; color: #1E7A3A; }}
+.pill.rejected {{ background: #FDE7E7; color: #A12020; }}
+.pill.contained {{ background: #E3F7E8; color: #1E7A3A; }}
+.pill.active {{ background: #FDE7E7; color: #A12020; }}
 .footer {{ color: #6B7280; font-size: 0.75rem; border-top: 1px solid #D9DCE3; margin-top: 32px; padding-top: 8px; }}
 </style>""",
     unsafe_allow_html=True,
@@ -100,6 +122,12 @@ def load() -> dict[str, pd.DataFrame]:
             f"SELECT sum(copq_sek) AS copq FROM {FQ}.gold_batch_quality "
             f"WHERE prod_date > date_sub((SELECT max(prod_date) FROM {FQ}.gold_batch_quality), 90)"
         ),
+        # 67 days so the 7-day rolling rate is defined across the whole 60-day risk window.
+        "daily": q(
+            f"SELECT machine_id, prod_date, sum(units_defective) AS defects, sum(units_produced) AS units "
+            f"FROM {FQ}.gold_batch_quality WHERE prod_date > date_sub((SELECT max(prod_date) "
+            f"FROM {FQ}.gold_batch_quality), 67) GROUP BY 1, 2"
+        ),
     }
 
 
@@ -150,84 +178,118 @@ def plant_view(d: dict[str, pd.DataFrame]) -> None:
     sowhat(msg)
 
     eyebrow("Recurring issues, ranked by excess cost")
-    show = cards[
-        ["issue_id", "title", "lift", "excess_copq_sek_90d", "projected_copq_sek_next_30d", "linked_ticket_count"]
-    ].copy()
-    show["excess_copq_sek_90d"] = show.excess_copq_sek_90d.map(lambda x: sek(x).removeprefix("SEK "))
-    show["projected_copq_sek_next_30d"] = show.projected_copq_sek_next_30d.map(
-        lambda x: "0 · contained" if x == 0 else sek(x).removeprefix("SEK ")
-    )
+    for col, (_, c) in zip(st.columns(len(cards)), cards.iterrows(), strict=True):
+        nxt = c.projected_copq_sek_next_30d
+        state = (
+            '<span class="pill contained">contained</span>'
+            if nxt == 0
+            else f'<span class="pill active">active · {sek(nxt)} next 30 days</span>'
+        )
+        col.markdown(
+            f'<div class="icard"><div class="id">{c.issue_id}</div><div class="t">{c.title}</div>'
+            f'<div class="m">Excess cost, 90 days: <b>{sek(c.excess_copq_sek_90d)}</b><br>'
+            f"Defect rate <b>{c.lift:.1f}x</b> baseline · <b>{int(c.linked_ticket_count)}</b> complaints<br>"
+            f"{state}</div></div>",
+            unsafe_allow_html=True,
+        )
+    st.caption("Open the Issue RCA tab for the evidence and the proposed action.")
+
+    eyebrow("Machine early warning")
+    today["drift"] = today.vib_drift_z.map(lambda z: f">{Z_CAP:.0f}σ" if z >= Z_CAP else f"{z:.1f}σ")
+    today["driver"] = today.top_drivers.map(lambda s: json.loads(s)[0]["feature"].replace("_", " "))
+    today["context"] = today.apply(linked_issue, axis=1, cards=cards)
+    today["band"] = today.risk_band.map(BADGE)
+    today["pred"] = today.predicted_defect_rate * 100
+    today["order"] = today.risk_band.map({"high": 0, "watch": 1, "low": 2})
+    today = today.sort_values(["order", "predicted_defect_rate"], ascending=[True, False])
     st.dataframe(
-        show.rename(
-            columns={
-                "issue_id": "Issue",
-                "title": "Finding",
-                "lift": "Lift x",
-                "excess_copq_sek_90d": "Excess COPQ 90d (SEK)",
-                "projected_copq_sek_next_30d": "Next 30d (SEK)",
-                "linked_ticket_count": "Complaints",
-            }
-        ),
+        today[["machine_id", "line_id", "band", "pred", "drift", "driver", "context"]],
         hide_index=True,
         use_container_width=True,
         column_config={
-            "Finding": st.column_config.TextColumn(width="large"),
-            "Lift x": st.column_config.NumberColumn(format="%.1f"),
+            "machine_id": st.column_config.TextColumn("Machine", width="small"),
+            "line_id": st.column_config.TextColumn("Line", width="small"),
+            "band": st.column_config.TextColumn("Risk", width="small"),
+            "pred": st.column_config.NumberColumn("Predicted defect rate", format="%.1f%%"),
+            "drift": st.column_config.TextColumn("Vibration drift", width="small"),
+            "driver": st.column_config.TextColumn("Top driver"),
+            "context": st.column_config.TextColumn("Linked issue"),
         },
     )
+    st.caption(
+        "Risk = model prediction (next-day defect rate) or vibration drift vs the machine's own 30-day baseline."
+    )
 
-    left, right = st.columns([3, 2])
+    left, right = st.columns(2)
     with left:
+        eyebrow("Risk trend")
+        pick = st.selectbox("Machine", today.machine_id, index=0, label_visibility="collapsed")
+        risk_trend(risk[risk.machine_id == pick], d["daily"][d["daily"].machine_id == pick])
+    with right:
         eyebrow("Weekly cost of poor quality")
         st.altair_chart(
             alt.Chart(d["kpi"][d["kpi"].days == 7])
-            .mark_bar(color=BLUE)
-            .encode(x=alt.X("week:T", title=None), y=alt.Y("copq_sek:Q", title="SEK")),
+            .mark_bar(color=BLUE, cornerRadiusTopLeft=3, cornerRadiusTopRight=3)
+            .encode(
+                x=alt.X("week:T", title=None, axis=alt.Axis(format="%d %b")),
+                y=alt.Y("copq_sek:Q", title="SEK"),
+                tooltip=[alt.Tooltip("week:T", format="%d %b %Y"), alt.Tooltip("copq_sek:Q", format=",.0f")],
+            )
+            .properties(height=300),
             use_container_width=True,
         )
         st.caption("Full weeks only; the partial first and last weeks are left out.")
-    with right:
-        eyebrow("Machine early warning")
-        today["drift"] = today.vib_drift_z.map(lambda z: f">{Z_CAP:.0f}σ" if z >= Z_CAP else f"{z:.1f}σ")
-        today["driver"] = today.top_drivers.map(lambda s: json.loads(s)[0]["feature"])
-        today["context"] = today.apply(linked_issue, axis=1, cards=cards)
-        order = {"high": 0, "watch": 1, "low": 2}
-        today = today.sort_values("risk_band", key=lambda s: s.map(order))
-        st.dataframe(
-            today[["machine_id", "line_id", "risk_band", "predicted_defect_rate", "drift", "driver", "context"]].rename(
-                columns={
-                    "machine_id": "Machine",
-                    "line_id": "Line",
-                    "risk_band": "Risk",
-                    "predicted_defect_rate": "Pred. defect rate",
-                    "drift": "Vibration drift",
-                    "driver": "Top driver",
-                    "context": "Linked issue",
-                }
+
+
+BADGE = {"high": "🔴 high", "watch": "🟠 watch", "low": "🟢 low"}
+THRESHOLD = 0.05
+
+
+def risk_trend(r: pd.DataFrame, daily: pd.DataFrame) -> None:
+    """Model prediction vs the 7-day rolling actual rate, with the 5% line the parity gate uses."""
+    roll = daily.sort_values("prod_date").set_index("prod_date")[["defects", "units"]].rolling(7).sum()
+    actual = (roll.defects / roll.units).rename("value").reset_index().rename(columns={"prod_date": "risk_date"})
+    actual["series"] = "Actual, 7-day rolling"
+    pred = r[["risk_date", "predicted_defect_rate"]].rename(columns={"predicted_defect_rate": "value"})
+    pred["series"] = "Model prediction"
+    start = r.risk_date.min()
+    lines = pd.concat([pred, actual[actual.risk_date >= start]])
+    lines["risk_date"] = pd.to_datetime(lines.risk_date)
+    chart = (
+        alt.Chart(lines)
+        .mark_line(strokeWidth=2)
+        .encode(
+            x=alt.X("risk_date:T", title=None, axis=alt.Axis(format="%d %b")),
+            y=alt.Y("value:Q", title="defect rate", axis=alt.Axis(format="%")),
+            color=alt.Color(
+                "series:N",
+                scale=alt.Scale(domain=["Model prediction", "Actual, 7-day rolling"], range=[BLUE, "#9AA3B5"]),
+                legend=alt.Legend(orient="bottom", title=None),
             ),
-            hide_index=True,
-            use_container_width=True,
-            column_config={"Pred. defect rate": st.column_config.NumberColumn(format="%.3f")},
+            tooltip=["series:N", alt.Tooltip("risk_date:T", format="%d %b"), alt.Tooltip("value:Q", format=".1%")],
         )
-        st.caption(
-            "Risk = model prediction (next-day defect rate) or vibration drift vs the machine's own 30-day baseline."
+    )
+    thr = alt.Chart(pd.DataFrame({"y": [THRESHOLD]})).mark_rule(color="#D64545", strokeDash=[4, 4]).encode(y="y:Q")
+    layers = [chart, thr]
+    first_high = r[r.risk_band == "high"].risk_date.min()
+    over = actual[(actual.risk_date >= start) & (actual.value > THRESHOLD)].risk_date.min()
+    if pd.notna(first_high):
+        mark = pd.DataFrame({"x": [pd.Timestamp(first_high)], "label": ["flagged high"]})
+        layers.append(alt.Chart(mark).mark_rule(color=NAVY, strokeWidth=2).encode(x="x:T"))
+        layers.append(
+            alt.Chart(mark)
+            .mark_text(align="left", dx=4, color=NAVY, fontWeight="bold")
+            .encode(x="x:T", y=alt.value(12), text="label:N")
         )
-        pick = st.selectbox("Risk trend for machine", today.machine_id, index=0)
-        trend = risk[risk.machine_id == pick].melt("risk_date", ["predicted_defect_rate", "actual_defect_rate"])
-        st.altair_chart(
-            alt.Chart(trend)
-            .mark_line()
-            .encode(
-                x=alt.X("risk_date:T", title=None),
-                y=alt.Y("value:Q", title="defect rate", axis=alt.Axis(format="%")),
-                color=alt.Color(
-                    "variable:N",
-                    scale=alt.Scale(range=[BLUE, "#9AA3B5"]),
-                    legend=alt.Legend(orient="bottom", title=None),
-                ),
-            ),
-            use_container_width=True,
+    st.altair_chart(alt.layer(*layers).properties(height=300), use_container_width=True)
+    if pd.notna(first_high) and pd.notna(over) and pd.Timestamp(over) > pd.Timestamp(first_high):
+        lead = (pd.Timestamp(over) - pd.Timestamp(first_high)).days
+        sowhat(
+            f"Model flagged high on {pd.Timestamp(first_high):%d %b}, <strong>{lead} days</strong> "
+            f"before the 7-day defect rate crossed 5% ({pd.Timestamp(over):%d %b})."
         )
+    else:
+        st.caption("Red dashed line: 5% defect rate.")
 
 
 def rca_view(d: dict[str, pd.DataFrame], user: str) -> None:
@@ -275,6 +337,8 @@ def rca_view(d: dict[str, pd.DataFrame], user: str) -> None:
             f"SELECT factor, factor_value, lift, excess_copq_sek, p_value, weeks_present FROM {FQ}.gold_root_cause_lift "
             f"WHERE defect_type = '{c.defect_type}' ORDER BY excess_copq_sek DESC LIMIT 8"
         )
+        lift["factor"] = lift.factor.map(lambda f: FACTOR_NAMES.get(f, f.replace("_", " ")))
+        lift["factor_value"] = lift.factor_value.str.replace("|", " · ", regex=False)
         lift["excess_copq_sek"] = lift.excess_copq_sek.map(lambda x: sek(x).removeprefix("SEK "))
         # p-values from huge-n binomial tests underflow to 0; show a floor instead of "0.0e+0".
         lift["p_value"] = lift.p_value.map(lambda p: "< 1e-16" if p < 1e-16 else f"{p:.1e}")
@@ -283,11 +347,12 @@ def rca_view(d: dict[str, pd.DataFrame], user: str) -> None:
             hide_index=True,
             use_container_width=True,
             column_config={
-                "factor_value": "value",
-                "lift": st.column_config.NumberColumn("lift x", format="%.1f"),
-                "excess_copq_sek": "excess COPQ (SEK)",
+                "factor": "Factor",
+                "factor_value": "Value",
+                "lift": st.column_config.NumberColumn("Lift vs baseline", format="%.1fx"),
+                "excess_copq_sek": "Excess COPQ (SEK)",
                 "p_value": "p-value",
-                "weeks_present": "weeks",
+                "weeks_present": "Weeks seen",
             },
         )
     with right:
@@ -302,13 +367,18 @@ def rca_view(d: dict[str, pd.DataFrame], user: str) -> None:
         eyebrow("Proposed action · needs human approval")
         props = q(f"SELECT * FROM {FQ}.action_proposals WHERE issue_id = '{iid}' ORDER BY proposal_id")
         for _, p in props.iterrows():
-            st.markdown(f"**{p.action_type}** · status `{p.status}`")
+            st.markdown(
+                f'**{p.action_type.replace("_", " ").capitalize()}** &nbsp;<span class="pill {p.status}">{p.status}</span>',
+                unsafe_allow_html=True,
+            )
             by = p.get("drafted_by")
             if isinstance(by, str) and by != "rules":
                 st.caption(f"8D draft written by {by.removeprefix('system.ai.')} (ai_query) from the evidence above.")
-            st.markdown(p.draft_text)
+            with st.container(border=True):
+                # One paragraph per 8D step; the LLM draft arrives as one run-on block.
+                st.markdown(re.sub(r"\s*(\**D[1-8]\b)", r"\n\n\1", p.draft_text).strip())
             if p.status == "proposed":
-                a, r = st.columns(2)
+                a, r, _ = st.columns([1, 1, 2])
                 for col, label, status in ((a, "Approve", "approved"), (r, "Reject", "rejected")):
                     if col.button(
                         label, key=f"{p.proposal_id}-{status}", type="primary" if status == "approved" else "secondary"
@@ -373,6 +443,14 @@ INTENTS = [
 ]
 
 
+EXAMPLES = [
+    "What costs us most?",
+    "Which machines are at risk?",
+    "Which suppliers or lots are suspect?",
+    "What actions are waiting for approval?",
+]
+
+
 def chat() -> None:
     eyebrow("03 · Ask the data")
     st.caption(
@@ -383,12 +461,18 @@ def chat() -> None:
     )
     if "msgs" not in st.session_state:
         st.session_state.msgs = []
+    clicked = None
+    if not st.session_state.msgs:
+        st.markdown("**Try one of these:**")
+        for col, ex in zip(st.columns(len(EXAMPLES)), EXAMPLES, strict=True):
+            if col.button(ex, use_container_width=True):
+                clicked = ex
     for m in st.session_state.msgs:
         with st.chat_message(m["role"]):
             st.write(m["text"])
             if m.get("df") is not None:
                 st.dataframe(m["df"], hide_index=True, use_container_width=True)
-    if prompt := st.chat_input("e.g. Which machines are at risk? What costs us most?"):
+    if prompt := (st.chat_input("e.g. Which machines are at risk? What costs us most?") or clicked):
         st.session_state.msgs.append({"role": "user", "text": prompt})
         hit = next((i for i in INTENTS if any(k in prompt.lower() for k in i[0])), None)
         if hit:
