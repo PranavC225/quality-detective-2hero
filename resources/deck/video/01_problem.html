@@ -1,0 +1,71 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Problem</title>
+<link rel="stylesheet" href="style.css">
+<style>
+.plant { display: flex; gap: 14px; margin-top: 34px; }
+.chip { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 20px; }
+.chip b { display: block; font-size: 34px; font-weight: 800; }
+.chip span { color: var(--muted); font-size: 18px; }
+.journey { display: flex; align-items: stretch; margin-top: 44px; }
+.step { flex: 1; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 22px 22px 20px; position: relative; }
+.step .n { width: 40px; height: 40px; border-radius: 50%; background: var(--blue); display: grid; place-items: center; font-weight: 800; font-size: 20px; }
+.step h3 { font-size: 27px; margin-top: 14px; }
+.step p { color: var(--muted); font-size: 19px; margin-top: 8px; line-height: 1.35; }
+.step .sys { margin-top: 12px; font-size: 16px; color: var(--blue2); }
+.step.bad { border-color: var(--red); }
+.step.bad .n { background: var(--red); }
+.arrow { width: 46px; display: grid; place-items: center; color: var(--muted); font-size: 34px; }
+.costrow { margin-top: 48px; display: flex; align-items: flex-end; justify-content: space-between; }
+.big { font-size: 92px; font-weight: 800; letter-spacing: -.03em; line-height: 1; }
+.big small { font-size: 30px; color: var(--muted); font-weight: 600; letter-spacing: 0; }
+.rate { text-align: right; }
+.rate b { font-size: 56px; font-weight: 800; color: var(--lime); }
+.rate span { display: block; color: var(--muted); font-size: 20px; }
+.bar { display: flex; height: 64px; border-radius: 12px; overflow: hidden; margin-top: 22px; font-weight: 700; font-size: 20px; }
+.bar div { display: grid; place-items: center; }
+.normal { background: #39405e; color: var(--text); }
+.q1 { background: #e03131; } .q2 { background: #f03e3e; } .q3 { background: #ff6b6b; }
+.legend { display: flex; justify-content: space-between; margin-top: 12px; font-size: 20px; color: var(--muted); }
+.legend .hot { color: var(--red); font-weight: 700; }
+.ask { margin-top: 34px; font-size: 30px; font-weight: 700; }
+.ask span { color: var(--lime); }
+</style></head>
+<body><div class="slide">
+  <div class="kicker">Frame of reference</div>
+  <h1>You run this plant. Your weekly report says 1.57% defects.</h1>
+  <div class="plant">
+    <div class="chip"><b>1</b><span>plant</span></div>
+    <div class="chip"><b>3</b><span>production lines</span></div>
+    <div class="chip"><b>9</b><span>CNC machines</span></div>
+    <div class="chip"><b>3</b><span>shifts: day, evening, night</span></div>
+    <div class="chip"><b>4</b><span>products: pump housings, valve body, gear cover</span></div>
+    <div class="chip"><b>4</b><span>material suppliers</span></div>
+    <div class="chip"><b>25</b><span>customers</span></div>
+  </div>
+
+  <div class="journey">
+    <div class="step"><div class="n">1</div><h3>Supplier lot</h3><p>Raw castings arrive in lots from 4 suppliers.</p><div class="sys mono">ERP</div></div>
+    <div class="arrow">&rsaquo;</div>
+    <div class="step"><div class="n">2</div><h3>Machine + shift</h3><p>A batch runs on one machine, one shift, one operator.</p><div class="sys mono">MES + sensors</div></div>
+    <div class="arrow">&rsaquo;</div>
+    <div class="step"><div class="n">3</div><h3>Inspection</h3><p>Caught defects are scrapped or reworked.</p><div class="sys mono">QMS</div></div>
+    <div class="arrow">&rsaquo;</div>
+    <div class="step bad"><div class="n">4</div><h3>Shipment</h3><p>Some defective units escape to the customer.</p><div class="sys mono">Logistics</div></div>
+    <div class="arrow">&rsaquo;</div>
+    <div class="step bad"><div class="n">5</div><h3>Complaint</h3><p>The customer writes in, 10 to 25 days later.</p><div class="sys mono">Support tickets</div></div>
+  </div>
+
+  <div class="costrow">
+    <div class="big">SEK 1.99M <small>lost to poor quality in 90 days</small></div>
+    <div class="rate"><b>1.57%</b><span>defect rate: "looks fine"</span></div>
+  </div>
+  <div class="bar">
+    <div class="normal" style="width:55.3%">Normal scrap and rework &middot; 55%</div>
+    <div class="q1" style="width:28.8%">?</div>
+    <div class="q2" style="width:10.7%">?</div>
+    <div class="q3" style="width:5.2%">?</div>
+  </div>
+  <div class="legend"><span>Cost = scrap + rework + complaint handling + field failures</span><span class="hot">45% traces to 3 hidden, fixable root causes</span></div>
+  <div class="ask">Five systems, no shared view. <span>Which lot, machine or shift is driving the cost, and is fixing it worth the money?</span></div>
+  <div class="foot"><span>Quality Detective &middot; Team 2Hero</span><span>Prototype on synthetic data: 120 days, 3,240 batches</span></div>
+</div></body></html>

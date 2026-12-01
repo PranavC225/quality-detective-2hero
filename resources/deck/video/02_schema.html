@@ -1,0 +1,115 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Schema</title>
+<link rel="stylesheet" href="style.css">
+<style>
+.cols { position: absolute; top: 236px; left: 80px; right: 80px; bottom: 90px; display: grid;
+  grid-template-columns: 560px 1fr 520px; gap: 100px; }
+.colhead { font-size: 18px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; }
+.group { border: 1px dashed var(--line); border-radius: 16px; padding: 14px 14px 6px; margin-bottom: 16px; }
+.group .gl { font-size: 17px; font-weight: 700; margin-bottom: 10px; }
+.cause .gl { color: var(--blue2); } .effect .gl { color: var(--red); }
+.t { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin-bottom: 8px; position: relative; }
+.t .nm { font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 19px; }
+.t .ct { position: absolute; right: 14px; top: 11px; font-size: 16px; color: var(--muted); }
+.t .c2 { color: var(--muted); font-size: 15px; margin-top: 4px; font-family: 'JetBrains Mono', monospace; }
+.effect .t { border-left: 4px solid var(--red); }
+.cause .t { border-left: 4px solid var(--blue); }
+.pair { display: flex; gap: 8px; } .pair .t { flex: 1; }
+.mid { display: flex; flex-direction: column; justify-content: center; gap: 34px; }
+.hub { background: var(--panel2); border: 2px solid var(--blue); border-radius: 18px; padding: 20px 22px; }
+.hub .nm { font-family: 'JetBrains Mono', monospace; font-size: 26px; font-weight: 700; }
+.hub .tag { color: var(--lime); font-size: 17px; font-weight: 700; margin-top: 2px; }
+.hub ul { list-style: none; margin-top: 12px; display: grid; gap: 7px; }
+.hub li { font-size: 17px; color: var(--muted); }
+.hub li b { color: var(--text); font-weight: 600; }
+.sig { background: var(--panel); border: 1px solid var(--amber); border-radius: 14px; padding: 12px 18px; }
+.sig .nm { font-family: 'JetBrains Mono', monospace; font-size: 19px; font-weight: 600; }
+.sig p { color: var(--muted); font-size: 16px; margin-top: 4px; }
+.out .t { border-left: 4px solid var(--lime); padding: 12px 16px; margin-bottom: 12px; }
+.out .t p { color: var(--muted); font-size: 16px; margin-top: 4px; }
+.out .t .tab { position: absolute; right: 12px; top: 10px; font-size: 14px; color: var(--bg); background: var(--lime); border-radius: 6px; padding: 2px 8px; font-weight: 700; }
+.human { color: var(--amber) !important; }
+svg { position: absolute; left: 0; top: 0; pointer-events: none; }
+</style></head>
+<body><div class="slide">
+  <div class="kicker">Data model</div>
+  <h1>Where the defects come from</h1>
+  <div class="sub">One plant, 120 days. The batch is the grain: every defect, shipment and complaint traces back to one batch.</div>
+
+  <div class="cols">
+    <div>
+      <div class="colhead">Bronze: raw plant systems</div>
+      <div class="group cause"><div class="gl">What made the batch (causes)</div>
+        <div class="pair">
+          <div class="t" id="sup"><div class="nm">suppliers</div><div class="ct">4</div></div>
+          <div class="t" id="lot"><div class="nm">material_lots</div><div class="ct">84</div></div>
+        </div>
+        <div class="pair">
+          <div class="t" id="mac"><div class="nm">machines</div><div class="ct">9</div></div>
+          <div class="t" id="prd"><div class="nm">products</div><div class="ct">4</div></div>
+        </div>
+        <div class="t" id="sen"><div class="nm">sensor_readings</div><div class="ct">25,920</div><div class="c2">vibration, spindle temp, coolant, torque</div></div>
+        <div class="t" id="cal"><div class="nm">calibrations</div><div class="ct">3,160</div><div class="c2">machine, time, shift, technician</div></div>
+        <div class="t" id="bat"><div class="nm">batches</div><div class="ct">3,240</div><div class="c2">product, line, machine, shift, operator, lot</div></div>
+      </div>
+      <div class="group effect"><div class="gl">Where the defect shows up (effects)</div>
+        <div class="t" id="ins"><div class="nm">inspections</div><div class="ct">2,909</div><div class="c2">defect type, units, scrap | rework</div></div>
+        <div class="t" id="shp"><div class="nm">shipments</div><div class="ct">3,170</div><div class="c2">customer, units, escaped defective units</div></div>
+        <div class="t" id="tkt"><div class="nm">tickets</div><div class="ct">321</div><div class="c2">customer complaint, free text</div></div>
+      </div>
+    </div>
+
+    <div class="mid">
+      <div class="hub" id="gbq">
+        <div class="nm">gold_batch_quality</div>
+        <div class="tag">one row per batch, everything joined</div>
+        <ul>
+          <li><b>Where:</b> line, machine, shift, operator</li>
+          <li><b>What went in:</b> lot, supplier, product cost and price</li>
+          <li><b>Machine health:</b> sensor averages, hours since calibration</li>
+          <li><b>What came out:</b> scrap and rework by defect type, escapes</li>
+          <li><b>Customer:</b> complaints by defect type</li>
+          <li><b>Cost:</b> copq_sek = scrap + rework + complaints + field failures</li>
+        </ul>
+      </div>
+      <div class="sig" id="sigl"><div class="nm">gold_ticket_signals</div><p>LLM on Databricks (system.ai) reads each complaint and tags its defect type</p></div>
+    </div>
+
+    <div class="out">
+      <div class="colhead">Gold: what the app shows</div>
+      <div class="t" id="kpi"><div class="nm">gold_daily_kpi</div><p>defect rate, cost, complaints per day</p><span class="tab">Dashboard</span></div>
+      <div class="t" id="risk"><div class="nm">gold_machine_risk</div><p>ML model: which machine is drifting toward defects</p><span class="tab">Plant risk</span></div>
+      <div class="t" id="lift"><div class="nm">gold_root_cause_lift</div><p>defect rate per supplier, lot, machine, shift vs baseline</p><span class="tab">Business case</span></div>
+      <div class="t" id="card"><div class="nm">gold_issue_cards</div><p>significant, recurring root causes with excess cost</p><span class="tab">Issue RCA</span></div>
+      <div class="t" id="fix"><div class="nm">gold_fix_impact</div><p>predicted defect rate after the fix, savings, payback</p><span class="tab">Business case</span></div>
+      <div class="t" id="act"><div class="nm">action_proposals</div><p class="human">drafted fix, waits for a human to approve</p><span class="tab">Issue RCA</span></div>
+    </div>
+  </div>
+  <svg id="wires" width="1920" height="1080"></svg>
+  <div class="foot"><span>Unity Catalog: team_2hero.quality_detective &middot; Bronze &rarr; Silver (cleaned) &rarr; Gold, one Databricks job</span><span>Synthetic data, seed 42</span></div>
+</div>
+<script>
+// [from, to, colour, from side, to side]; sides: r l t b
+const edges = [
+  ['sen','gbq','b','r','l'],['cal','gbq','b','r','l'],['bat','gbq','b','r','l'],
+  ['ins','gbq','r','r','l'],['shp','gbq','r','r','l'],['tkt','sigl','a','r','l'],['sigl','gbq','a','t','b'],
+  ['gbq','kpi','g','r','l'],['gbq','risk','g','r','l'],['gbq','lift','g','r','l'],['gbq','card','g','r','l'],['gbq','fix','g','r','l'],
+  ['card','act','g','l','l'],
+];
+const col = { b: '#4c6ef5', r: '#ff6b6b', a: '#ffc078', g: '#a9e34b' };
+const N = { r: [1, 0], l: [-1, 0], t: [0, -1], b: [0, 1] };
+const pt = (R, s) => s === 'r' ? [R.right, R.top + R.height / 2] : s === 'l' ? [R.left, R.top + R.height / 2]
+  : s === 't' ? [R.left + R.width / 2, R.top] : [R.left + R.width / 2, R.bottom];
+const box = id => document.getElementById(id).getBoundingClientRect();
+let s = '<defs>' + Object.entries(col).map(([k, c]) =>
+  `<marker id="m${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="${c}"/></marker>`).join('') + '</defs>';
+for (const [a, b, k, sa, sb] of edges) {
+  const [x1, y1] = pt(box(a), sa), [x2, y2] = pt(box(b), sb);
+  const L = sa === sb ? 46 : Math.max(30, Math.abs(x2 - x1) * 0.5, Math.abs(y2 - y1) * 0.4);
+  const d = `M${x1},${y1}C${x1 + N[sa][0] * L},${y1 + N[sa][1] * L} ${x2 + N[sb][0] * L},${y2 + N[sb][1] * L} ${x2},${y2}`;
+  const dash = k === 'a' ? ' stroke-dasharray="7 6"' : '';
+  s += `<path d="${d}" fill="none" stroke="${col[k]}" stroke-width="2.5" opacity=".8" marker-end="url(#m${k})"${dash}/>`;
+}
+document.getElementById('wires').innerHTML = s;
+</script>
+</body></html>

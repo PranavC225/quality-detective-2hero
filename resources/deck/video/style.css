@@ -1,0 +1,16 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap');
+:root {
+  --bg: #0f1320; --panel: #171c2e; --panel2: #1e2440; --line: #2c3456;
+  --text: #e8ebf4; --muted: #8b93a7; --blue: #4c6ef5; --blue2: #91a7ff;
+  --lime: #a9e34b; --red: #ff6b6b; --amber: #ffc078;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1920px; height: 1080px; background: var(--bg); color: var(--text);
+  font-family: Inter, system-ui, sans-serif; overflow: hidden; }
+.mono { font-family: 'JetBrains Mono', monospace; }
+.slide { position: relative; width: 1920px; height: 1080px; padding: 64px 80px; }
+.kicker { color: var(--lime); font-weight: 700; letter-spacing: .14em; text-transform: uppercase; font-size: 20px; }
+h1 { font-size: 56px; font-weight: 800; letter-spacing: -.02em; margin-top: 10px; }
+.sub { color: var(--muted); font-size: 24px; margin-top: 10px; }
+.foot { position: absolute; left: 80px; right: 80px; bottom: 36px; display: flex; justify-content: space-between;
+  color: var(--muted); font-size: 18px; }
