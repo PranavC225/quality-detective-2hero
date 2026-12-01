@@ -73,3 +73,15 @@ def test_risk_model_close_to_naive(build: Build) -> None:
     assert m["mae"] <= 1.1 * m["mae_naive_7d"]
     drivers = json.loads(build.tables["gold_machine_risk"].top_drivers.iloc[-1])
     assert len(drivers) == 3
+
+
+def test_fix_impact_predicted_per_issue(build: Build) -> None:
+    fi = build.tables["gold_fix_impact"]
+    cards = build.tables["gold_issue_cards"]
+    assert set(fi.issue_id) == set(cards.issue_id)
+    assert (fi.defect_rate_after < fi.defect_rate_now).all()
+    assert fi.share_of_issue_removed.between(0, 1).all()
+    assert (fi.savings_low_sek_year <= fi.savings_sek_year).all()
+    assert (fi.savings_sek_year <= fi.savings_high_sek_year).all()
+    m04 = fi[fi.issue_id.isin(cards[cards.factor_value == "M04"].issue_id)].iloc[0]
+    assert "risk model counterfactual" in json.loads(m04.prediction_sources)

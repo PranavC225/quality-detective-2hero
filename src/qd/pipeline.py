@@ -6,7 +6,7 @@ from typing import NamedTuple
 
 import pandas as pd
 
-from qd import evaluate, gold, rca, risk
+from qd import evaluate, gold, impact, rca, risk
 from qd.generate import generate
 
 
@@ -31,6 +31,10 @@ def build_gold(t: dict[str, pd.DataFrame]) -> tuple[dict[str, pd.DataFrame], dic
         "gold_issue_cards": cards,
         "action_proposals": rca.action_proposals(cards),
         "gold_machine_risk": mr,
+        "config_fix": impact.config_fix(),
+        "gold_fix_impact": impact.fix_impact(
+            cards, gbq, t["inspections"], t["products"], signals, t["sensor_readings"], metrics["model"]
+        ),
     }
     return tables, metrics
 

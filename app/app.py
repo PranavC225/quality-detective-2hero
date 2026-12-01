@@ -139,6 +139,8 @@ def load() -> dict[str, pd.DataFrame]:
             f"FROM {FQ}.gold_batch_quality WHERE prod_date > date_sub((SELECT max(prod_date) "
             f"FROM {FQ}.gold_batch_quality), 67) GROUP BY 1, 2"
         ),
+        "impact": q(f"SELECT * FROM {FQ}.gold_fix_impact ORDER BY savings_sek_year DESC"),
+        "fixcfg": q(f"SELECT param, value FROM {FQ}.config_fix"),
     }
 
 
@@ -290,56 +292,102 @@ def plant_view(d: dict[str, pd.DataFrame]) -> None:
 
 
 def business_case(d: dict[str, pd.DataFrame]) -> None:
-    """GM view: does fixing the active issues pay back the money it takes?"""
-    cards = d["cards"]
-    eyebrow("Business case · estimate")
-    left, right = st.columns([1, 3])
-    with left:
-        invest = st.number_input("Investment: rollout plus fixes (SEK)", min_value=0, value=2_500_000, step=250_000)
-        eff = st.slider("Share of the issue cost the fixes remove", 0, 100, 70, step=5, format="%d%%") / 100
-    # Forward-looking: only cost still to come counts. Contained issues (ISS-001) add zero.
-    avoidable = float(cards.projected_copq_sek_next_30d.sum()) * 12
-    savings = avoidable * eff
-    payback = invest / (savings / 12) if savings > 0 else float("inf")
-    net3 = 3 * savings - invest
+    """GM view: predicted effect of each fix, what it costs, and whether the investment pays back."""
+    fi = d["impact"]
+    cfg = dict(zip(d["fixcfg"].param, d["fixcfg"].value.astype(float)))
+    rollout, run = cfg["platform_rollout"], cfg["platform_run"]
+    invest = float(fi.fix_cost_sek.sum()) + rollout
+    # Contained issues (ISS-001: lots used up) have no cost still to come, so the headline counts active issues
+    # only; the repeat a contained issue's fix prevents counts in the high case alone.
+    act = fi[fi.status == "active"]
+    sav, low = float(act.savings_sek_year.sum()), float(act.savings_low_sek_year.sum())
+    high = float(fi.savings_high_sek_year.sum())
+
+    def payback(s: float) -> float:
+        return invest / ((s - run) / 12) if s > run else float("inf")
+
+    def months(x: float) -> str:
+        return "never" if x == float("inf") or pd.isna(x) else f"{x:.1f} mo"
+
+    pb, pb_low = payback(sav), payback(low)
+    net3 = 3 * (sav - run) - invest
     copq_year = float(d["copq90"].copq.iloc[0]) * 365 / 90
-    ev = cards.evidence.map(json.loads)
-    excess = sum(max(e["defects"] - e["units"] * e["baseline_rate"], 0) for e in ev)
-    cut = excess / float(d["lines"].defects.sum()) * eff
+    cut = float(act.defects_avoided_year.sum()) / (float(d["lines"].defects.sum()) * 365 / 90)
     lag = int(d["lag"].days.iloc[0])
-    with right:
-        r1 = st.columns(3)
-        r1[0].markdown(tile(sek(savings), "expected savings per year", True), unsafe_allow_html=True)
-        r1[1].markdown(
-            tile("never" if payback == float("inf") else f"{payback:.1f} mo", "payback time"), unsafe_allow_html=True
+
+    eyebrow("Business case · predicted from the plant's data, no inputs")
+    r1 = st.columns(3)
+    r1[0].markdown(
+        tile(sek(invest), f"one-off: {sek(rollout)} rollout + fixes below, then {sek(run)}/year to run"),
+        unsafe_allow_html=True,
+    )
+    r1[1].markdown(
+        tile(sek(sav), f"predicted savings per year (range {sek(low)} to {sek(high)})", True), unsafe_allow_html=True
+    )
+    r1[2].markdown(tile(months(pb), f"payback, {months(pb_low)} in the low case"), unsafe_allow_html=True)
+    r2 = st.columns(3)
+    r2[0].markdown(tile(sek(net3), "net benefit over 3 years, after rollout and run cost"), unsafe_allow_html=True)
+    r2[1].markdown(tile(f"−{cut:.0%}", "fewer defects per year, predicted"), unsafe_allow_html=True)
+    r2[2].markdown(
+        tile(f"~{lag} days", "earlier than the customer complaint: median time from production to complaint"),
+        unsafe_allow_html=True,
+    )
+
+    def rate(x: float) -> str:
+        return f"{x:.2%}"
+
+    live = fi.status == "active"
+    tbl = pd.DataFrame(
+        {
+            "Issue": fi.issue_id,
+            "Fix": fi.fix,
+            "Defect rate now → predicted": fi.defect_rate_now.map(rate) + " → " + fi.defect_rate_after.map(rate),
+            "Issue removed": fi.share_of_issue_removed.map("{:.0%}".format),
+            "Fix cost": fi.fix_cost_sek.map(sek),
+            "Savings / year": [
+                f"{m / 1e6:.2f} M ({lo / 1e6:.2f}–{hi / 1e6:.2f})" if a else f"0 now, {m / 1e6:.2f} M if it recurs"
+                for m, lo, hi, a in zip(fi.savings_sek_year, fi.savings_low_sek_year, fi.savings_high_sek_year, live)
+            ],
+            "Payback": [months(p) if a else f"{months(p)} if it recurs" for p, a in zip(fi.payback_months, live)],
+            "Worth it": fi.worth_it.map({True: "yes", False: "no"}),
+        }
+    )
+    st.dataframe(tbl, hide_index=True, use_container_width=True)
+    with st.expander("How each predicted rate is built"):
+        st.dataframe(
+            pd.DataFrame(
+                {
+                    "Issue": fi.issue_id,
+                    "Predicted from (defect rate after the fix)": fi.prediction_sources.map(
+                        lambda s: "; ".join(f"{k}: {v:.2%}" for k, v in json.loads(s).items())
+                    ),
+                }
+            ),
+            hide_index=True,
+            use_container_width=True,
         )
-        r1[2].markdown(tile(sek(net3), "net benefit over 3 years"), unsafe_allow_html=True)
-        r2 = st.columns(3)
-        r2[0].markdown(
-            tile(sek(copq_year - savings), f"quality cost per year after the fixes, down from {sek(copq_year)}"),
-            unsafe_allow_html=True,
+
+    if pb <= 12:
+        verdict = (
+            f"Invest. Predicted payback is {months(pb)} ({months(pb_low)} if only the low case holds), "
+            f"{sek(net3)} net over 3 years."
         )
-        r2[1].markdown(tile(f"−{cut:.0%}", "fewer defects (estimate)"), unsafe_allow_html=True)
-        r2[2].markdown(
-            tile(f"~{lag} days", "earlier than the customer complaint: median time from production to complaint"),
-            unsafe_allow_html=True,
-        )
-    if payback <= 12:
-        verdict = f"Invest. The fixes pay back in {payback:.1f} months and return {sek(net3)} net over 3 years."
-    elif payback <= 36:
-        verdict = f"Marginal. Payback takes {payback:.0f} months. Cut the cost or fix the most expensive issue first."
+    elif pb <= 36:
+        verdict = f"Marginal. Payback takes {months(pb)}. Start with the fix that pays back fastest."
     else:
-        verdict = f"Do not invest at this cost. {sek(savings)} a year of savings does not recover {sek(invest)}."
+        verdict = f"Do not invest. {sek(sav)} a year of predicted savings does not recover {sek(invest)}."
     verdict += (
-        f" Quality still costs {sek(copq_year - savings)} a year after the fixes; that is normal scrap and rework,"
+        f" Quality still costs about {sek(max(copq_year - sav, 0))} a year after the fixes: normal scrap and rework,"
         " not these issues."
     )
     sowhat(verdict)
     st.caption(
-        "Estimate on synthetic data. Savings = projected 30-day cost of the active issues × 12 × the share removed. "
-        "Defect cut = excess defects of the recurring issues ÷ all defects in 90 days × the share removed. "
-        "Faster resolution: the issue shows in inspection and sensor data on production day, and each complaint "
-        "arrives already linked to its batch, lot and machine, so nobody traces it by hand."
+        "Prototype, synthetic data. Predicted rate after the fix = mean of the plant's own history (machine before "
+        "the issue, same line on the other shift, same supplier's other lots) and the risk model's counterfactual "
+        "(the machine's healthy vibration and fresh calibration, no night share). Savings = rate drop × yearly "
+        "volume × cost per defect from config_copq. Fix costs come from config_fix. Savings in SEK M, low–high "
+        "from the spread between the prediction sources. Headline counts active issues only; a contained issue's "
+        "repeat counts in the high case alone."
     )
 
 
