@@ -377,8 +377,9 @@ def chat() -> None:
     eyebrow("03 · Ask the data")
     st.caption(
         "Prototype: questions map to fixed SQL over the gold tables. "
-        "The build already runs Claude Haiku (system.ai) on tickets: 97.5% correct vs ground truth. "
-        "Next step: a Genie / agent answers free-form questions."
+        "The build runs Claude Haiku (system.ai) on tickets: about 98% correct vs ground truth. "
+        "Free-form questions: the [Genie space](https://diggibyte.databricks.com/genie/rooms/"
+        "01f1ed6e4ffd1ac3ad141a8a7fbce42f) answers over the same gold tables."
     )
     if "msgs" not in st.session_state:
         st.session_state.msgs = []
