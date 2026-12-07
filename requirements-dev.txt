@@ -7,3 +7,7 @@ ruff>=0.6
 databricks-sdk>=0.40
 shap
 mlflow-skinny
+streamlit>=1.40
+altair>=5
+duckdb>=1.1
+sqlglot>=25

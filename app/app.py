@@ -9,9 +9,14 @@ import re
 import altair as alt
 import pandas as pd
 import streamlit as st
-from databricks import sql
-from databricks.sdk import WorkspaceClient
-from databricks.sdk.core import Config
+
+LOCAL = os.getenv("QD_LOCAL") == "1"
+if LOCAL:
+    import local_db
+else:
+    from databricks import sql
+    from databricks.sdk import WorkspaceClient
+    from databricks.sdk.core import Config
 
 WAREHOUSE = os.getenv("QD_WAREHOUSE_ID", "b1b34299cac61bd9")
 FQ = os.getenv("QD_SCHEMA", "team_2hero.quality_detective")
@@ -65,6 +70,8 @@ html, body, [class*="css"] {{ font-family: Inter, -apple-system, Segoe UI, sans-
 
 @st.cache_resource
 def _conn():  # type: ignore[no-untyped-def]
+    if LOCAL:
+        return local_db.connect()
     cfg = Config()
     # Vanity workspace host does not serve the SQL endpoint; use the warehouse's own host.
     odbc = WorkspaceClient(config=cfg).warehouses.get(WAREHOUSE).odbc_params
@@ -77,14 +84,19 @@ def _conn():  # type: ignore[no-untyped-def]
 
 @st.cache_data(ttl=60, show_spinner=False)
 def q(query: str) -> pd.DataFrame:
+    if LOCAL:
+        return local_db.query(_conn(), query)
     with _conn().cursor() as c:
         c.execute(query)
         return c.fetchall_arrow().to_pandas()
 
 
 def execute(query: str, params: dict) -> None:
-    with _conn().cursor() as c:
-        c.execute(query, params)
+    if LOCAL:
+        local_db.query(_conn(), query, params)
+    else:
+        with _conn().cursor() as c:
+            c.execute(query, params)
     q.clear()
 
 
